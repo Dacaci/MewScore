@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, StyleSheet, Text, Platform } from 'react-native';
+import { View, StyleSheet, Platform } from 'react-native';
+import { Text } from '@/components/ui/text';
 
 import { Card } from '@/components/ui/card';
 import { ThemedText } from '@/components/themed-text';

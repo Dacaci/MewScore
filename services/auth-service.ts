@@ -3,18 +3,104 @@ import {
   signInWithEmailAndPassword,
   signOut,
   signInWithCredential,
+  signInAnonymously,
+  linkWithCredential,
+  EmailAuthProvider,
   GoogleAuthProvider,
+  type AuthCredential,
   User as FirebaseUser,
 } from 'firebase/auth';
 import { doc, setDoc, getDoc, Timestamp, collection, query, where, getDocs, updateDoc, runTransaction } from 'firebase/firestore';
 import { auth, db } from '@/config/firebase';
-import { User, UserGender } from '@/types/firebase';
+import { User, UserGender, UserGoal } from '@/types/firebase';
 
 const DEFAULT_SCANS_REMAINING = 3;
+/** Scans offerts a un invite : le scan de l'onboarding, qui revele sa note. */
+export const GUEST_FREE_SCANS = 1;
 
 export interface OnboardingData {
   gender?: UserGender | null;
   age?: number | null;
+  goal?: UserGoal | null;
+}
+
+/**
+ * Demarre sans inscription : compte Firebase anonyme + profil Firestore.
+ * L'achat (RevenueCat) est rattache a cet identifiant ; le compte pourra etre
+ * sauvegarde plus tard (Google ou email) sans changer d'identifiant.
+ */
+export async function signInAsGuest(onboardingData?: OnboardingData): Promise<FirebaseUser> {
+  const { user: firebaseUser } = await signInAnonymously(auth);
+  const userRef = doc(db, 'users', firebaseUser.uid);
+  const existing = await getDoc(userRef);
+  if (!existing.exists()) {
+    const userData: User = {
+      email: '',
+      createdAt: Timestamp.now(),
+      scansRemaining: GUEST_FREE_SCANS,
+      isPremium: false,
+      detailedReportsRemaining: 0,
+      currentStreak: 0,
+      longestStreak: 0,
+      totalScans: 0,
+      isGuest: true,
+    };
+    if (onboardingData?.gender) userData.gender = onboardingData.gender;
+    if (onboardingData?.age) userData.age = onboardingData.age;
+    if (onboardingData?.goal) userData.goal = onboardingData.goal;
+    await setDoc(userRef, userData);
+  }
+  return firebaseUser;
+}
+
+async function linkCurrentGuest(credential: AuthCredential, fallbackEmail?: string): Promise<FirebaseUser> {
+  const current = auth.currentUser;
+  if (!current || !current.isAnonymous) {
+    throw new Error('Aucun compte invite a sauvegarder.');
+  }
+  const { user: linked } = await linkWithCredential(current, credential);
+  await updateDoc(doc(db, 'users', linked.uid), {
+    email: linked.email ?? fallbackEmail ?? '',
+    isGuest: false,
+  });
+  return linked;
+}
+
+/** Sauvegarde le compte invite avec Google (meme identifiant, achats et scans conserves). */
+export async function linkGuestWithGoogle(idToken: string): Promise<FirebaseUser> {
+  return linkCurrentGuest(GoogleAuthProvider.credential(idToken));
+}
+
+/** Sauvegarde le compte invite avec un email et un mot de passe. */
+export async function linkGuestWithEmail(email: string, password: string): Promise<FirebaseUser> {
+  return linkCurrentGuest(EmailAuthProvider.credential(email, password), email);
+}
+
+/** Message clair pour les erreurs Firebase Auth les plus courantes. */
+export function authErrorMessage(error: unknown): string {
+  const code = (error as { code?: string })?.code ?? '';
+  switch (code) {
+    case 'auth/credential-already-in-use':
+    case 'auth/email-already-in-use':
+      return 'Ce compte existe déjà. Connecte-toi avec lui depuis l’écran de connexion.';
+    case 'auth/invalid-email':
+      return 'Cette adresse email n’est pas valide.';
+    case 'auth/weak-password':
+      return 'Choisis un mot de passe d’au moins 6 caractères.';
+    case 'auth/network-request-failed':
+      return 'Pas de connexion internet. Vérifie ton réseau et réessaie.';
+    case 'auth/operation-not-allowed':
+    case 'auth/admin-restricted-operation':
+      return 'Ce mode de connexion n’est pas disponible pour le moment.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Email ou mot de passe incorrect.';
+    case 'auth/too-many-requests':
+      return 'Trop de tentatives. Réessaie dans quelques minutes.';
+    default:
+      return error instanceof Error && error.message ? error.message : 'Une erreur est survenue. Réessaie.';
+  }
 }
 
 export async function signInWithGoogle(idToken: string, onboardingData?: OnboardingData): Promise<FirebaseUser> {
@@ -147,13 +233,29 @@ export async function applyOneTimePurchase(userId: string): Promise<void> {
   });
 }
 
-export async function applySubscription(userId: string): Promise<void> {
-  const userRef = doc(db, 'users', userId);
+/** Ancienne valeur ecrite a l'abonnement pour simuler l'illimite (isPremium suffit desormais). */
+const LEGACY_UNLIMITED_SCANS = 9999;
 
-  await updateDoc(userRef, {
-    isPremium: true,
-    scansRemaining: 9999,
-  });
+export async function applySubscription(userId: string): Promise<void> {
+  // On ne touche plus a scansRemaining : isPremium donne deja l'illimite,
+  // et l'utilisateur retrouve ses scans restants quand l'abonnement s'arrete.
+  await updateDoc(doc(db, 'users', userId), { isPremium: true });
+}
+
+/**
+ * Aligne isPremium sur le statut reel de l'abonnement (fourni par RevenueCat).
+ * Retourne les donnees mises a jour, ou les memes si rien ne change.
+ */
+export async function setPremiumStatus(userId: string, user: User, hasActiveSubscription: boolean): Promise<User> {
+  if (user.isPremium === hasActiveSubscription) return user;
+
+  const updates: Partial<User> = { isPremium: hasActiveSubscription };
+  // Abonnes de l'ancienne version : leurs "9999 scans" ne doivent pas survivre a la fin de l'abonnement.
+  if (!hasActiveSubscription && user.scansRemaining >= LEGACY_UNLIMITED_SCANS) {
+    updates.scansRemaining = 0;
+  }
+  await updateDoc(doc(db, 'users', userId), updates);
+  return { ...user, ...updates };
 }
 
 export async function decrementDetailedReports(userId: string): Promise<number> {

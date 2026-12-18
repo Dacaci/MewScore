@@ -2,13 +2,27 @@ import { useEffect } from 'react';
 import { ThemeProvider as NavigationThemeProvider, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
+import {
+  useFonts,
+  Inter_300Light,
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+  Inter_800ExtraBold,
+} from '@expo-google-fonts/inter';
 import 'react-native-reanimated';
+import '@/config/i18n';
 
 import { AuthProvider, useAuth } from '@/contexts/auth-context';
 import { OnboardingProvider } from '@/contexts/onboarding-context';
 import { ThemeProvider, useTheme } from '@/contexts/theme-context';
 import { initRevenueCat } from '@/services/revenuecat-init';
 import { Colors } from '@/constants/theme';
+
+// Garde l'ecran de demarrage le temps de charger la police Inter.
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -54,14 +68,15 @@ function NavigationGuard() {
     const inOnboarding = segments[0] === 'onboarding';
     const inAuth = segments[0] === '(auth)';
 
+    // Ecran de questions : il cree le compte invite puis ouvre lui-meme le scan.
+    const inQuestions = inOnboarding && (segments as string[])[1] === 'questions';
+
     if (!isAuthenticated) {
       if (!inOnboarding && !inAuth) {
         router.replace('/onboarding');
       }
-    } else {
-      if (inOnboarding || inAuth) {
-        router.replace('/(tabs)');
-      }
+    } else if (inAuth || (inOnboarding && !inQuestions)) {
+      router.replace('/(tabs)');
     }
   }, [isAuthenticated, isLoading, segments, router]);
 
@@ -93,6 +108,7 @@ function RootLayoutContent() {
         <Stack.Screen name="result" options={{ headerShown: false }} />
         <Stack.Screen name="analysis" options={{ headerShown: false }} />
         <Stack.Screen name="paywall" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="save-account" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
       </Stack>
       <StatusBar style={isDark ? 'light' : 'dark'} />
@@ -101,6 +117,22 @@ function RootLayoutContent() {
 }
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    Inter_300Light,
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+    Inter_800ExtraBold,
+  });
+
+  useEffect(() => {
+    if (fontsLoaded || fontError) SplashScreen.hideAsync().catch(() => {});
+  }, [fontsLoaded, fontError]);
+
+  // En cas d'erreur de chargement, on affiche quand meme l'app (police systeme).
+  if (!fontsLoaded && !fontError) return null;
+
   return (
     <ThemeProvider>
       <OnboardingProvider>

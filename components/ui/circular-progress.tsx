@@ -1,6 +1,9 @@
 import React from 'react';
-import { View, StyleSheet, Text, Platform } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import { Text } from '@/components/ui/text';
 
+import { Halo } from '@/components/ui/halo';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Colors } from '@/constants/theme';
 
@@ -15,15 +18,7 @@ interface CircularProgressProps {
   animated?: boolean;
 }
 
-// Get progress color based on value
-function getProgressColor(progress: number): string {
-  if (progress >= 80) return '#22c55e';
-  if (progress >= 60) return '#84cc16';
-  if (progress >= 50) return '#eab308';
-  if (progress >= 40) return '#f97316';
-  return '#ef4444';
-}
-
+/** Petit Halo pour une note par zone (0-100), avec libelle dessous. */
 export function CircularProgress({
   progress,
   size = 70,
@@ -32,49 +27,31 @@ export function CircularProgress({
   label,
   showValue = true,
   locked = false,
+  animated = true,
 }: CircularProgressProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
-
-  const clampedProgress = Math.max(0, Math.min(100, progress));
-  const progressColor = locked ? 'rgba(150, 150, 150, 0.3)' : (color ?? getProgressColor(clampedProgress));
-  const trackColor = colorScheme === 'dark' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)';
-
-  // Simple circle with background fill to show progress
-  const innerSize = size - strokeWidth * 2;
+  const clamped = Math.max(0, Math.min(100, progress));
 
   return (
     <View style={styles.container}>
-      <View
-        style={[
-          styles.progressContainer,
-          {
-            width: size,
-            height: size,
-            borderRadius: size / 2,
-            backgroundColor: trackColor,
-            borderWidth: strokeWidth,
-            borderColor: locked ? 'rgba(150,150,150,0.2)' : progressColor,
-          }
-        ]}
+      <Halo
+        value={locked ? 0 : clamped}
+        max={100}
+        size={size}
+        strokeWidth={strokeWidth}
+        color={color ?? colors.tint}
+        animated={animated && !locked}
       >
-        {/* Center content */}
-        <View style={styles.centerContent}>
-          {locked ? (
-            <Text style={styles.lockIcon}>🔒</Text>
-          ) : showValue ? (
-            <Text style={[styles.valueText, { color: progressColor }]}>
-              {Math.round(clampedProgress)}
-            </Text>
-          ) : null}
-        </View>
-      </View>
+        {locked ? (
+          <IconSymbol name="lock.fill" size={16} color={colors.textSecondary} />
+        ) : showValue ? (
+          <Text style={[styles.valueText, { color: colors.text }]}>{Math.round(clamped)}</Text>
+        ) : null}
+      </Halo>
 
       {label && (
-        <Text
-          style={[styles.label, { color: colors.text }]}
-          numberOfLines={1}
-        >
+        <Text style={[styles.label, { color: colors.textSecondary }]} numberOfLines={1}>
           {label}
         </Text>
       )}
@@ -87,27 +64,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  progressContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  centerContent: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   valueText: {
-    fontSize: 18,
-    fontWeight: '700',
-    fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
-  },
-  lockIcon: {
-    fontSize: 14,
+    fontSize: 17,
+    fontWeight: '600',
+    letterSpacing: -0.4,
   },
   label: {
     fontSize: 11,
     fontWeight: '500',
-    opacity: 0.8,
     textAlign: 'center',
-    maxWidth: 70,
+    maxWidth: 76,
   },
 });

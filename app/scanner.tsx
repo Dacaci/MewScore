@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react';
-import { StyleSheet, View, Pressable, Text, Linking, Platform } from 'react-native';
+import { StyleSheet, View, Pressable, Linking, Platform } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { CameraView, CameraType, useCameraPermissions } from 'expo-camera';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -8,6 +9,7 @@ import * as Haptics from 'expo-haptics';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
+import { Halo } from '@/components/ui/halo';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -28,7 +30,7 @@ export default function ScannerScreen() {
 
   if (!permission) {
     return (
-      <ThemedView style={styles.container}>
+      <ThemedView style={[styles.container, { backgroundColor: colors.background }]}>
         <ThemedText>Chargement...</ThemedText>
       </ThemedView>
     );
@@ -36,14 +38,14 @@ export default function ScannerScreen() {
 
   if (!permission.granted) {
     return (
-      <ThemedView style={styles.container}>
+      <ThemedView style={[styles.container, { backgroundColor: colors.background }]}>
         <View style={styles.permissionContainer}>
           <IconSymbol name="camera.fill" size={64} color={colors.tint} />
           <ThemedText type="subtitle" style={styles.permissionTitle}>
             Accès caméra requis
           </ThemedText>
-          <ThemedText style={styles.permissionText}>
-            MewScore a besoin d'accéder à ta caméra pour analyser ton visage.
+          <ThemedText style={[styles.permissionText, { color: colors.textSecondary }]}>
+            BeautyScore a besoin d’accéder à ta caméra pour analyser ton visage.
           </ThemedText>
           <Button title="Autoriser la caméra" onPress={requestPermission} />
           <Pressable
@@ -51,8 +53,15 @@ export default function ScannerScreen() {
             style={styles.settingsLink}
           >
             <ThemedText style={[styles.permissionHint, { color: colors.tint }]}>
-              Refusé ? Ouvre Réglages → MewScore → Caméra
+              Refusé ? Ouvre Réglages → BeautyScore → Caméra
             </ThemedText>
+          </Pressable>
+          <Pressable
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+            style={styles.settingsLink}
+            hitSlop={8}
+          >
+            <ThemedText style={[styles.permissionHint, { color: colors.textSecondary }]}>Plus tard</ThemedText>
           </Pressable>
         </View>
       </ThemedView>
@@ -136,13 +145,10 @@ export default function ScannerScreen() {
 
         {/* Face guide overlay */}
         <View style={styles.overlay}>
-          <View style={styles.faceGuide} />
-          <ThemedText style={styles.guideText}>
-            Place ton visage dans le cadre
-          </ThemedText>
-          <ThemedText style={styles.guideSubtext}>
-            Bonne luminosité, visage face à la caméra
-          </ThemedText>
+          {/* Le Halo sert de guide : il se remplit a l'ouverture */}
+          <Halo value={1} max={1} size={290} strokeWidth={4} trackColor="rgba(255, 255, 255, 0.25)" delay={300} />
+          <Text style={styles.guideText}>Regarde droit devant.</Text>
+          <Text style={styles.guideSubtext}>Place ton visage dans le Halo, en pleine lumière.</Text>
         </View>
 
         {/* Controls */}
@@ -206,25 +212,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  faceGuide: {
-    width: 280,
-    height: 350,
-    borderRadius: 140,
-    borderWidth: 3,
-    borderColor: 'rgba(255, 255, 255, 0.6)',
-    borderStyle: 'dashed',
-  },
   guideText: {
-    color: '#fff',
-    marginTop: 20,
-    fontSize: 16,
+    color: '#FFFFFF',
+    marginTop: 28,
+    fontSize: 22,
+    fontWeight: '600',
+    letterSpacing: -0.5,
     textAlign: 'center',
   },
   guideSubtext: {
-    color: 'rgba(255,255,255,0.8)',
-    marginTop: 8,
-    fontSize: 14,
+    color: 'rgba(255,255,255,0.75)',
+    marginTop: 6,
+    fontSize: 15,
     textAlign: 'center',
+    paddingHorizontal: 32,
   },
   controls: {
     flexDirection: 'row',

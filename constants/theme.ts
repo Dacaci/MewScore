@@ -1,50 +1,75 @@
 /**
- * MewScore Theme - Minimaliste Apple Style
- * Bleu électrique comme accent, mode clair par défaut
+ * BeautyScore — identite "La beaute, mesuree."
+ * Style Apple : blanc, gris perle, graphite. Une seule couleur signature : le corail Halo,
+ * reservee a la note, aux progres et a l'essentiel.
  */
 
 import { Platform } from 'react-native';
 
-// Couleur principale - Bleu électrique
-const primaryBlue = '#3B82F6';
-const primaryBlueLight = '#60A5FA';
+/** Corail Halo : la couleur de la marque. */
+export const HALO = '#FF5A3C';
+const HALO_DARK = '#FF6B4F';
 
 export const Colors = {
   light: {
-    text: '#1F2937',
-    textSecondary: '#6B7280',
-    background: '#FFFFFF',
-    backgroundSecondary: '#F9FAFB',
+    text: '#1D1D1F',
+    textSecondary: '#86868B',
+    /** Fond des ecrans (gris perle, comme les listes groupees iOS). */
+    background: '#F5F5F7',
+    /** Surfaces secondaires (champs, pastilles) posees sur une carte blanche. */
+    backgroundSecondary: '#F5F5F7',
     card: '#FFFFFF',
     cardElevated: '#FFFFFF',
-    tint: primaryBlue,
-    icon: '#9CA3AF',
-    tabIconDefault: '#9CA3AF',
-    tabIconSelected: primaryBlue,
-    border: '#E5E7EB',
+    /** Couleur d'accent = corail Halo. */
+    tint: HALO,
+    /** Fond tres leger du corail (badges, zones mises en avant). */
+    tintSoft: '#FFEDE8',
+    /** Boutons principaux : graphite, comme Apple. */
+    primary: '#1D1D1F',
+    onPrimary: '#FFFFFF',
+    icon: '#86868B',
+    tabIconDefault: '#86868B',
+    tabIconSelected: HALO,
+    border: '#E8E8ED',
     shadow: '#000000',
-    success: '#10B981',
-    warning: '#F59E0B',
-    error: '#EF4444',
+    success: '#34C759',
+    warning: '#FF9F0A',
+    error: '#FF3B30',
   },
   dark: {
-    text: '#F9FAFB',
-    textSecondary: '#9CA3AF',
-    background: '#0F172A',
-    backgroundSecondary: '#1E293B',
-    card: '#1E293B',
-    cardElevated: '#334155',
-    tint: primaryBlueLight,
-    icon: '#64748B',
-    tabIconDefault: '#64748B',
-    tabIconSelected: primaryBlueLight,
-    border: '#334155',
+    text: '#F5F5F7',
+    textSecondary: '#98989D',
+    background: '#000000',
+    backgroundSecondary: '#2C2C2E',
+    card: '#1C1C1E',
+    cardElevated: '#2C2C2E',
+    tint: HALO_DARK,
+    tintSoft: '#3A1E17',
+    primary: '#F5F5F7',
+    onPrimary: '#1D1D1F',
+    icon: '#98989D',
+    tabIconDefault: '#98989D',
+    tabIconSelected: HALO_DARK,
+    border: '#38383A',
     shadow: '#000000',
-    success: '#10B981',
-    warning: '#F59E0B',
-    error: '#EF4444',
+    success: '#30D158',
+    warning: '#FFD60A',
+    error: '#FF453A',
   },
 };
+
+/**
+ * Famille Inter par graisse (chargee dans app/_layout.tsx).
+ * Sur Android, une police personnalisee ne gere pas fontWeight : on choisit la famille.
+ */
+export const InterFamily = {
+  '300': 'Inter_300Light',
+  '400': 'Inter_400Regular',
+  '500': 'Inter_500Medium',
+  '600': 'Inter_600SemiBold',
+  '700': 'Inter_700Bold',
+  '800': 'Inter_800ExtraBold',
+} as const;
 
 export const Fonts = Platform.select({
   ios: {

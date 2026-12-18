@@ -65,7 +65,7 @@ export default function AnalysisScreen() {
             Analyse Premium
           </ThemedText>
           <ThemedText style={styles.description}>
-            L'analyse détaillée et les conseils softmaxx sont réservés aux membres Premium
+            L’analyse détaillée et les conseils softmaxx sont réservés aux membres Premium
           </ThemedText>
           <Button title="Passer Premium" onPress={() => router.push('/paywall')} />
         </View>
@@ -199,7 +199,7 @@ export default function AnalysisScreen() {
             <View style={styles.scoreDivider} />
             <View style={styles.scoreItem}>
               <ThemedText style={styles.scoreLabel}>Potentiel max</ThemedText>
-              <ThemedText style={[styles.scoreValue, { color: '#22c55e' }]}>
+              <ThemedText style={[styles.scoreValue, { color: '#34C759' }]}>
                 {analysis.potentialPSL.toFixed(1)}
               </ThemedText>
               <ThemedText style={styles.potentialGain}>
@@ -338,7 +338,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   potentialGain: {
-    color: '#22c55e',
+    color: '#34C759',
     fontSize: 12,
     marginTop: 8,
   },
@@ -421,12 +421,12 @@ const styles = StyleSheet.create({
   },
   haloText: {
     fontSize: 12,
-    color: '#22c55e',
+    color: '#34C759',
     paddingVertical: 2,
   },
   failoText: {
     fontSize: 12,
-    color: '#ef4444',
+    color: '#FF3B30',
     paddingVertical: 2,
   },
   noItems: {

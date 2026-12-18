@@ -67,7 +67,7 @@ export default function LoginScreen() {
             Connexion
           </ThemedText>
           <ThemedText style={styles.subtitle}>
-            Connecte-toi pour accéder à MewScore
+            Connecte-toi pour accéder à BeautyScore
           </ThemedText>
         </View>
 

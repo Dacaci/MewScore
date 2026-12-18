@@ -1,9 +1,12 @@
 import type { FacePPAttributes, UserGender, LandmarkMetrics } from '@/types/firebase';
 import { FACIAL_METRIC_INFO, type FacialMetricKey } from '@/services/landmark-metrics-service';
 
-const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
+// gemini-2.0-flash a ete arrete par Google le 1er juin 2026 : remplacant officiel = gemini-3.6-flash.
+const GEMINI_MODEL = 'gemini-3.6-flash';
+const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
-const REQUEST_TIMEOUT_MS = 35_000;
+// Les modeles Gemini 3 "reflechissent" avant de repondre : on laisse plus de marge.
+const REQUEST_TIMEOUT_MS = 45_000;
 const MAX_RETRIES = 1;
 
 export interface GeminiAnalysisInput {
@@ -211,11 +214,11 @@ export async function analyzeWithGemini(input: GeminiAnalysisInput): Promise<Gem
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
+          // temperature/topK/topP sont deprecies sur Gemini 3 : Google demande de les retirer.
+          // maxOutputTokens inclut les tokens de reflexion, d'ou la marge.
           generationConfig: {
-            temperature: 0.8,
-            topK: 40,
-            topP: 0.95,
-            maxOutputTokens: 4096,
+            maxOutputTokens: 16384,
+            responseMimeType: 'application/json',
           },
         }),
         signal: controller.signal,
@@ -233,7 +236,9 @@ export async function analyzeWithGemini(input: GeminiAnalysisInput): Promise<Gem
       }
 
       const data = await response.json();
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      // Gemini 3 peut ajouter des parts sans texte (metadonnees) : on concatene tous les textes.
+      const parts: { text?: string }[] = data.candidates?.[0]?.content?.parts ?? [];
+      const text = parts.map((p) => p.text ?? '').join('').trim();
       if (!text) {
         const blockReason = data.candidates?.[0]?.finishReason ?? data.promptFeedback?.blockReason ?? 'inconnu';
         console.warn('[Gemini] Pas de texte dans la reponse (finishReason/block:', blockReason, ')');

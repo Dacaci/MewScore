@@ -1,3 +1,4 @@
+import { DESIGN_PREVIEW } from '@/config/design-preview';
 import { FacePPResponse, FacePPAttributes, PSLTier, TIER_INFO, UserGender, DetailedScores, LandmarkMetrics } from '@/types/firebase';
 import type { FacialMetricKey } from '@/services/landmark-metrics-service';
 import { analyzeWithGemini, isGeminiConfigured, type LooksmaxingTip } from './gemini-service';
@@ -181,6 +182,7 @@ export async function analyzeFace(
   gender?: UserGender | null,
   age?: number | null
 ): Promise<{ success: true; result: AnalysisResult } | { success: false; error: AnalysisError }> {
+  if (DESIGN_PREVIEW) return previewAnalysis(gender);
   // Check API configuration
   if (!API_KEY || !API_SECRET || API_KEY === 'your_api_key_here') {
     return {
@@ -389,4 +391,42 @@ export async function analyzeFace(
 // Export tier info helper
 export function getTierInfo(tier: PSLTier) {
   return TIER_INFO[tier];
+}
+
+/** Analyse fictive du mode apercu design (developpement uniquement, jamais en production). */
+async function previewAnalysis(
+  gender?: UserGender | null
+): Promise<{ success: true; result: AnalysisResult }> {
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  const rawData: FacePPAttributes = {
+    beauty: { female_score: 71, male_score: 68 },
+    skinstatus: { dark_circle: 38, stain: 22, acne: 18, health: 9 },
+    age: { value: 27 },
+    gender: { value: gender === 'femme' ? 'Female' : 'Male' },
+    emotion: { neutral: 80, happiness: 20 },
+    facequality: { value: 88, threshold: 70 },
+  };
+  return {
+    success: true,
+    result: {
+      pslRating: 6.8,
+      tier: 'htn',
+      percentile: 72,
+      strengths: ['Bonne symétrie du visage', 'Regard expressif'],
+      weaknesses: ['Cernes marqués', 'Teint un peu terne', 'Sourcils peu définis'],
+      improvements: [],
+      rawData,
+      detailedScores: {
+        symmetry: 82,
+        skin: 61,
+        jawline: 74,
+        eyeArea: 58,
+        cheekbones: 77,
+        eyebrows: 63,
+        glow: 66,
+        hair: 75,
+        harmony: 79,
+      },
+    },
+  };
 }

@@ -1,13 +1,16 @@
 import { useState, useEffect, useRef } from 'react';
-import { StyleSheet, View, Text, Pressable, ActivityIndicator, Alert, ScrollView, Platform, Animated } from 'react-native';
+import { StyleSheet, View, Pressable, ActivityIndicator, Alert, ScrollView, Animated } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useTranslation } from 'react-i18next';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { Halo } from '@/components/ui/halo';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme';
 import { Layout } from '@/constants/layout';
+import { formatScore } from '@/utils/format';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useAuth } from '@/contexts/auth-context';
 import {
@@ -22,10 +25,10 @@ type PurchaseType = 'subscription' | 'pack' | null;
 export default function PaywallScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const params = useLocalSearchParams<{ score?: string; weaknesses?: string }>();
+  const params = useLocalSearchParams<{ score?: string; weaknesses?: string; potential?: string }>();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
-  const { userId, refreshUserData } = useAuth();
+  const { userId, isGuest, refreshUserData } = useAuth();
 
   const [offering, setOffering] = useState<PaywallOffering | null>(null);
   const [offeringLoading, setOfferingLoading] = useState(true);
@@ -36,10 +39,12 @@ export default function PaywallScreen() {
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(30)).current;
   const scaleAnim = useRef(new Animated.Value(0.9)).current;
-  const pulseAnim = useRef(new Animated.Value(1)).current;
 
   const currentScore = params.score ? parseFloat(params.score) : null;
-  const potentialScore = currentScore ? Math.min(10, currentScore + 1.5) : null;
+  // Potentiel estime par l'analyse (points corrigeables) ; absent = on ne l'invente pas.
+  const parsedPotential = params.potential ? parseFloat(params.potential) : NaN;
+  const potentialScore =
+    currentScore && Number.isFinite(parsedPotential) && parsedPotential > currentScore ? parsedPotential : null;
   const weaknessCount = params.weaknesses ? parseInt(params.weaknesses, 10) : 0;
 
   useEffect(() => {
@@ -49,17 +54,7 @@ export default function PaywallScreen() {
       Animated.timing(slideAnim, { toValue: 0, duration: 600, useNativeDriver: true }),
       Animated.spring(scaleAnim, { toValue: 1, friction: 8, useNativeDriver: true }),
     ]).start();
-
-    // Pulse loop on CTA
-    const pulse = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1.03, duration: 1200, useNativeDriver: true }),
-        Animated.timing(pulseAnim, { toValue: 1, duration: 1200, useNativeDriver: true }),
-      ])
-    );
-    pulse.start();
-    return () => pulse.stop();
-  }, [fadeAnim, slideAnim, scaleAnim, pulseAnim]);
+  }, [fadeAnim, slideAnim, scaleAnim]);
 
   useEffect(() => {
     let cancelled = false;
@@ -88,7 +83,12 @@ export default function PaywallScreen() {
         : await purchasePack(userId, pkg);
       if (result.success) {
         await refreshUserData();
-        router.back();
+        if (isGuest) {
+          // Compte invite : on propose (sans l'imposer) de le sauvegarder pour ne pas perdre l'achat.
+          router.replace({ pathname: '/save-account', params: { afterPurchase: '1' } });
+        } else {
+          router.back();
+        }
       } else if (!result.userCancelled) {
         Alert.alert(t("paywall.purchaseError"), result.error ?? t("paywall.purchaseErrorDesc"));
       }
@@ -107,218 +107,186 @@ export default function PaywallScreen() {
   const subscriptionPrice = offering?.subscriptionPackage?.priceString ?? '4,99 €';
   const packPrice = offering?.packPackage?.priceString ?? '14,99 €';
 
+  const benefits: { icon: string; title: string; desc: string }[] = [
+    { icon: 'exclamationmark.triangle.fill', title: t('paywall.limitingFactors'), desc: t('paywall.limitingFactorsDesc') },
+    { icon: 'chart.line.uptrend.xyaxis', title: t('paywall.projections'), desc: t('paywall.projectionsDesc') },
+    { icon: 'lightbulb.fill', title: t('paywall.actionPlan'), desc: t('paywall.actionPlanDesc') },
+    { icon: 'doc.text.fill', title: t('paywall.metrics8'), desc: t('paywall.metrics8Desc') },
+  ];
+
+  const plans: {
+    id: Exclude<PurchaseType, null>;
+    title: string;
+    price: string;
+    period: string;
+    badge?: string;
+    features: string[];
+  }[] = [
+    {
+      id: 'subscription',
+      title: t('paywall.unlimited'),
+      price: subscriptionPrice,
+      period: t('paywall.perMonth'),
+      badge: t('paywall.recommended'),
+      features: [t('paywall.unlimitedScans'), t('paywall.detailedReports'), t('paywall.actionPlanFeature')],
+    },
+    {
+      id: 'pack',
+      title: t('paywall.pack15'),
+      price: packPrice,
+      period: t('paywall.onceOnly'),
+      features: [t('paywall.scans15'), t('paywall.packReport')],
+    },
+  ];
+
   return (
     <ThemedView style={styles.container}>
-      {/* Close button */}
-      <Pressable style={styles.closeButton} onPress={handleClose}>
-        <View style={[styles.closeCircle, { backgroundColor: colors.backgroundSecondary }]}>
-          <IconSymbol name="xmark" size={16} color={colors.textSecondary} />
+      <Pressable style={styles.closeButton} onPress={handleClose} accessibilityLabel={t('paywall.later')} hitSlop={12}>
+        <View style={[styles.closeCircle, { backgroundColor: colors.card }]}>
+          <IconSymbol name="xmark" size={14} color={colors.textSecondary} />
         </View>
       </Pressable>
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }, { scale: scaleAnim }] }}>
-          {/* Hero: Score potentiel */}
-          {currentScore && potentialScore ? (
+          {/* Hero */}
+          {currentScore ? (
             <View style={styles.heroSection}>
+              <Halo value={currentScore} max={10} size={132}>
+                <Text style={[styles.heroHaloValue, { color: colors.text }]}>{formatScore(currentScore)}</Text>
+              </Halo>
               <ThemedText style={styles.heroTitle}>
-                {t("paywall.scoreCanGoUp")}
+                {potentialScore ? t('paywall.scoreCanGoUp') : t('paywall.unlockPotential')}
               </ThemedText>
-              <View style={styles.heroScoreRow}>
-                <View style={styles.heroScoreBlock}>
-                  <Text style={[styles.heroScoreValue, { color: colors.textSecondary }]}>{currentScore.toFixed(1)}</Text>
-                  <Text style={[styles.heroScoreLabel, { color: colors.textSecondary }]}>{t("paywall.current")}</Text>
-                </View>
-                <View style={[styles.heroArrow, { backgroundColor: colors.tint + '20' }]}>
-                  <IconSymbol name="arrow.right" size={20} color={colors.tint} />
-                </View>
-                <View style={styles.heroScoreBlock}>
-                  <Text style={[styles.heroScoreValue, { color: '#22c55e' }]}>{potentialScore.toFixed(1)}</Text>
-                  <Text style={[styles.heroScoreLabel, { color: '#22c55e' }]}>{t("paywall.potential")}</Text>
-                </View>
-              </View>
+              {potentialScore ? (
+                <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>
+                  {t('paywall.potential')} :{' '}
+                  <Text style={[styles.heroPotential, { color: colors.tint }]}>{formatScore(potentialScore)}</Text>
+                </Text>
+              ) : (
+                <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>{t('paywall.personalizedPlan')}</Text>
+              )}
               {weaknessCount > 0 && (
-                <View style={[styles.heroInsight, { backgroundColor: '#ef4444' + '12' }]}>
-                  <Text style={[styles.heroInsightText, { color: '#ef4444' }]}>
-                    {t("paywall.weakPointsDetected", { count: weaknessCount })}
+                <View style={[styles.heroInsight, { backgroundColor: colors.tintSoft }]}>
+                  <View style={[styles.heroDot, { backgroundColor: colors.tint }]} />
+                  <Text style={[styles.heroInsightText, { color: colors.text }]}>
+                    {t('paywall.weakPointsDetected', { count: weaknessCount })}
                   </Text>
                 </View>
               )}
             </View>
           ) : (
             <View style={styles.heroSection}>
-              <View style={[styles.iconBadge, { backgroundColor: colors.tint + '15' }]}>
-                <IconSymbol name="star.fill" size={32} color={colors.tint} />
-              </View>
-              <ThemedText style={styles.heroTitle}>
-                {t("paywall.unlockPotential")}
-              </ThemedText>
-              <ThemedText style={[styles.heroSubtitle, { color: colors.textSecondary }]}>
-                {t("paywall.personalizedPlan")}
-              </ThemedText>
+              <Halo value={7.5} max={10} size={96} />
+              <ThemedText style={styles.heroTitle}>{t('paywall.unlockPotential')}</ThemedText>
+              <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>{t('paywall.personalizedPlan')}</Text>
             </View>
           )}
 
-          {/* Guarantee badges */}
-          <View style={styles.socialRow}>
-            <View style={[styles.socialBadge, { backgroundColor: colors.success + '12' }]}>
-              <IconSymbol name="checkmark.shield.fill" size={14} color={colors.success} />
-              <Text style={[styles.socialText, { color: colors.success }]}>{t("paywall.securePayment")}</Text>
-            </View>
-            <View style={[styles.socialBadge, { backgroundColor: colors.tint + '12' }]}>
-              <IconSymbol name="arrow.uturn.backward" size={14} color={colors.tint} />
-              <Text style={[styles.socialText, { color: colors.tint }]}>{t("paywall.cancelAnytime")}</Text>
-            </View>
+          {/* Ce que tu debloques */}
+          <View style={[styles.group, { backgroundColor: colors.card }]}>
+            {benefits.map((b, idx) => (
+              <View
+                key={b.title}
+                style={[
+                  styles.benefitRow,
+                  idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+                ]}
+              >
+                <View style={[styles.benefitIcon, { backgroundColor: colors.tintSoft }]}>
+                  <IconSymbol name={b.icon} size={18} color={colors.tint} />
+                </View>
+                <View style={styles.benefitText}>
+                  <Text style={[styles.benefitTitle, { color: colors.text }]}>{b.title}</Text>
+                  <Text style={[styles.benefitDesc, { color: colors.textSecondary }]}>{b.desc}</Text>
+                </View>
+              </View>
+            ))}
           </View>
 
-          {/* Preview premium - aperçu visuel */}
-          <View style={[styles.previewCard, { backgroundColor: colors.backgroundSecondary, borderColor: colors.border }]}>
-            <ThemedText style={styles.previewTitle}>{t("paywall.whatYouUnlock")}</ThemedText>
-            <View style={styles.previewGrid}>
-              <View style={styles.previewItem}>
-                <View style={[styles.previewIcon, { backgroundColor: '#ef4444' + '15' }]}>
-                  <Text style={styles.previewEmoji}>🎯</Text>
-                </View>
-                <Text style={[styles.previewLabel, { color: colors.text }]}>{t("paywall.limitingFactors")}</Text>
-                <Text style={[styles.previewDesc, { color: colors.textSecondary }]}>{t("paywall.limitingFactorsDesc")}</Text>
-              </View>
-              <View style={styles.previewItem}>
-                <View style={[styles.previewIcon, { backgroundColor: '#22c55e' + '15' }]}>
-                  <Text style={styles.previewEmoji}>📈</Text>
-                </View>
-                <Text style={[styles.previewLabel, { color: colors.text }]}>{t("paywall.projections")}</Text>
-                <Text style={[styles.previewDesc, { color: colors.textSecondary }]}>{t("paywall.projectionsDesc")}</Text>
-              </View>
-              <View style={styles.previewItem}>
-                <View style={[styles.previewIcon, { backgroundColor: colors.tint + '15' }]}>
-                  <Text style={styles.previewEmoji}>💡</Text>
-                </View>
-                <Text style={[styles.previewLabel, { color: colors.text }]}>{t("paywall.actionPlan")}</Text>
-                <Text style={[styles.previewDesc, { color: colors.textSecondary }]}>{t("paywall.actionPlanDesc")}</Text>
-              </View>
-              <View style={styles.previewItem}>
-                <View style={[styles.previewIcon, { backgroundColor: '#f59e0b' + '15' }]}>
-                  <Text style={styles.previewEmoji}>📊</Text>
-                </View>
-                <Text style={[styles.previewLabel, { color: colors.text }]}>{t("paywall.metrics8")}</Text>
-                <Text style={[styles.previewDesc, { color: colors.textSecondary }]}>{t("paywall.metrics8Desc")}</Text>
-              </View>
-            </View>
-          </View>
-
-          {/* Pricing cards */}
+          {/* Offres */}
           {offeringLoading ? (
             <View style={styles.loadingOffers}>
               <ActivityIndicator size="large" color={colors.tint} />
             </View>
           ) : (
-            <View style={styles.cardsRow}>
-              {/* Subscription Card */}
-              <Pressable
-                style={[
-                  styles.optionCard,
-                  {
-                    borderColor: selected === 'subscription' ? colors.tint : colors.border,
-                    backgroundColor: selected === 'subscription'
-                      ? colors.tint + '08'
-                      : colors.backgroundSecondary,
-                  },
-                  selected === 'subscription' && styles.optionCardSelected,
-                ]}
-                onPress={() => setSelected('subscription')}
-              >
-                <View style={[styles.popularBadge, { backgroundColor: colors.tint }]}>
-                  <Text style={styles.badgeText}>{t("paywall.recommended")}</Text>
-                </View>
-                <ThemedText style={styles.optionTitle}>{t("paywall.unlimited")}</ThemedText>
-                <View style={styles.priceRow}>
-                  <Text style={[styles.priceOld, { color: colors.textSecondary }]}>9,99 €</Text>
-                  <Text style={[styles.priceNew, { color: colors.text }]}>{subscriptionPrice}</Text>
-                </View>
-                <Text style={[styles.pricePeriod, { color: colors.textSecondary }]}>{t("paywall.perMonth")}</Text>
-                <View style={styles.optionFeatures}>
-                  <Text style={[styles.featureCheck, { color: colors.success }]}>{t("paywall.unlimitedScans")}</Text>
-                  <Text style={[styles.featureCheck, { color: colors.success }]}>{t("paywall.detailedReports")}</Text>
-                  <Text style={[styles.featureCheck, { color: colors.success }]}>{t("paywall.actionPlanFeature")}</Text>
-                  <Text style={[styles.featureCheck, { color: colors.success }]}>{t("paywall.projectionFeature")}</Text>
-                </View>
-                <View style={[styles.radio, { borderColor: selected === 'subscription' ? colors.tint : colors.border }]}>
-                  {selected === 'subscription' && (
-                    <View style={[styles.radioInner, { backgroundColor: colors.tint }]} />
-                  )}
-                </View>
-              </Pressable>
-
-              {/* Pack Card */}
-              <Pressable
-                style={[
-                  styles.optionCard,
-                  {
-                    borderColor: selected === 'pack' ? colors.tint : colors.border,
-                    backgroundColor: selected === 'pack'
-                      ? colors.tint + '08'
-                      : colors.backgroundSecondary,
-                  },
-                  selected === 'pack' && styles.optionCardSelected,
-                ]}
-                onPress={() => setSelected('pack')}
-              >
-                <View style={[styles.popularBadge, { backgroundColor: colors.textSecondary }]}>
-                  <Text style={styles.badgeText}>{t("paywall.oneTime")}</Text>
-                </View>
-                <ThemedText style={styles.optionTitle}>{t("paywall.pack15")}</ThemedText>
-                <View style={styles.priceRow}>
-                  <Text style={[styles.priceNew, { color: colors.text }]}>{packPrice}</Text>
-                </View>
-                <Text style={[styles.pricePeriod, { color: colors.textSecondary }]}>{t("paywall.onceOnly")}</Text>
-                <View style={styles.optionFeatures}>
-                  <Text style={[styles.featureCheck, { color: colors.success }]}>{t("paywall.scans15")}</Text>
-                  <Text style={[styles.featureCheck, { color: colors.success }]}>{t("paywall.packReport")}</Text>
-                </View>
-                <View style={[styles.radio, { borderColor: selected === 'pack' ? colors.tint : colors.border }]}>
-                  {selected === 'pack' && (
-                    <View style={[styles.radioInner, { backgroundColor: colors.tint }]} />
-                  )}
-                </View>
-              </Pressable>
+            <View style={styles.plans}>
+              {plans.map((plan) => {
+                const isSelected = selected === plan.id;
+                return (
+                  <Pressable
+                    key={plan.id}
+                    onPress={() => setSelected(plan.id)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: isSelected }}
+                    style={[
+                      styles.planCard,
+                      { backgroundColor: colors.card, borderColor: isSelected ? colors.tint : 'transparent' },
+                    ]}
+                  >
+                    <View style={styles.planHeader}>
+                      <View style={[styles.radio, { borderColor: isSelected ? colors.tint : colors.border }]}>
+                        {isSelected && <View style={[styles.radioInner, { backgroundColor: colors.tint }]} />}
+                      </View>
+                      <View style={styles.planTitleBlock}>
+                        <View style={styles.planTitleRow}>
+                          <Text style={[styles.planTitle, { color: colors.text }]}>{plan.title}</Text>
+                          {plan.badge && (
+                            <View style={[styles.badge, { backgroundColor: colors.tint }]}>
+                              <Text style={styles.badgeText}>{plan.badge}</Text>
+                            </View>
+                          )}
+                        </View>
+                      </View>
+                      <View style={styles.priceBlock}>
+                        <Text style={[styles.price, { color: colors.text }]}>{plan.price}</Text>
+                        <Text style={[styles.period, { color: colors.textSecondary }]}>{plan.period}</Text>
+                      </View>
+                    </View>
+                    {isSelected && (
+                      <View style={styles.planFeatures}>
+                        {plan.features.map((f) => (
+                          <View key={f} style={styles.featureRow}>
+                            <IconSymbol name="checkmark" size={14} color={colors.tint} />
+                            <Text style={[styles.featureText, { color: colors.textSecondary }]}>{f}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })}
             </View>
           )}
-
-          {/* Spacer */}
-          <View style={{ height: 8 }} />
         </Animated.View>
       </ScrollView>
 
-      {/* Sticky CTA */}
-      <View style={[styles.stickyActions, { backgroundColor: colors.background, borderTopColor: colors.border }]}>
-        <Animated.View style={{ transform: [{ scale: pulseAnim }], width: '100%' }}>
-          <Pressable
-            style={[
-              styles.ctaButton,
-              { backgroundColor: loading || offeringLoading ? colors.textSecondary : colors.tint },
-            ]}
-            onPress={handlePurchase}
-            disabled={loading || !selected || offeringLoading}
-          >
-            {loading ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <>
-                <IconSymbol name="lock.open.fill" size={20} color="#FFFFFF" />
-                <Text style={styles.ctaText}>
-                  {selected === 'subscription' ? t("paywall.unlockUnlimited") : t("paywall.buy15Scans")}
-                </Text>
-              </>
-            )}
-          </Pressable>
-        </Animated.View>
-        <Pressable onPress={handleClose} style={styles.laterButton}>
-          <Text style={[styles.laterText, { color: colors.textSecondary }]}>
-            {t("paywall.later")}
-          </Text>
+      {/* CTA fixe */}
+      <View style={[styles.stickyActions, { backgroundColor: colors.background }]}>
+        <Pressable
+          style={({ pressed }) => [
+            styles.ctaButton,
+            { backgroundColor: colors.tint, opacity: loading || offeringLoading ? 0.5 : pressed ? 0.85 : 1 },
+          ]}
+          onPress={handlePurchase}
+          disabled={loading || !selected || offeringLoading}
+          accessibilityRole="button"
+        >
+          {loading ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <Text style={styles.ctaText}>
+              {selected === 'subscription' ? t('paywall.unlockUnlimited') : t('paywall.buy15Scans')}
+            </Text>
+          )}
+        </Pressable>
+        <Text style={[styles.trustText, { color: colors.textSecondary }]}>
+          {selected === 'subscription'
+            ? `${t('paywall.securePayment')} · ${t('paywall.cancelAnytime')}`
+            : t('paywall.securePayment')}
+        </Text>
+        <Pressable onPress={handleClose} style={styles.laterButton} hitSlop={8}>
+          <Text style={[styles.laterText, { color: colors.textSecondary }]}>{t('paywall.later')}</Text>
         </Pressable>
       </View>
     </ThemedView>
@@ -331,223 +299,113 @@ const styles = StyleSheet.create({
   },
   closeButton: {
     position: 'absolute',
-    top: Layout.screenPaddingTop - 20,
-    right: Layout.screenPaddingHorizontal,
+    top: 56,
+    right: 20,
     zIndex: 10,
   },
   closeCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
   scrollContent: {
     paddingTop: Layout.screenPaddingTop,
-    paddingHorizontal: Layout.screenPaddingHorizontal,
-    paddingBottom: 180,
+    paddingHorizontal: Layout.screenPaddingHorizontal - 4,
+    paddingBottom: 24,
   },
-  // Hero
   heroSection: {
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 28,
   },
-  iconBadge: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
+  heroHaloValue: {
+    fontSize: 34,
+    fontWeight: '600',
+    letterSpacing: -1,
   },
   heroTitle: {
-    fontSize: 26,
-    fontWeight: '800',
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '700',
+    letterSpacing: -0.7,
     textAlign: 'center',
-    marginBottom: 8,
+    marginTop: 20,
   },
   heroSubtitle: {
-    fontSize: 15,
-    textAlign: 'center',
+    fontSize: 16,
     lineHeight: 22,
+    textAlign: 'center',
+    marginTop: 8,
+    paddingHorizontal: 12,
   },
-  heroScoreRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 20,
-    marginTop: 16,
-    marginBottom: 12,
-  },
-  heroScoreBlock: {
-    alignItems: 'center',
-  },
-  heroScoreValue: {
-    fontSize: 44,
-    fontWeight: '800',
-    fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
-  },
-  heroScoreLabel: {
-    fontSize: 13,
+  heroPotential: {
     fontWeight: '600',
-    marginTop: 2,
-  },
-  heroArrow: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   heroInsight: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 12,
-    marginTop: 4,
-  },
-  heroInsightText: {
-    fontSize: 13,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  // Social proof
-  socialRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 10,
-    marginBottom: 24,
-  },
-  socialBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
+    marginTop: 16,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 20,
+    borderRadius: 999,
   },
-  // socialStars removed
-  socialText: {
-    fontSize: 13,
-    fontWeight: '700',
+  heroDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
-  // Preview
-  previewCard: {
-    padding: 20,
-    borderRadius: 16,
-    borderWidth: 1,
-    marginBottom: 24,
+  heroInsightText: {
+    fontSize: 14,
+    fontWeight: '500',
   },
-  previewTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    marginBottom: 16,
-    textAlign: 'center',
-  },
-  previewGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  previewItem: {
-    width: '47%',
-    alignItems: 'center',
-    gap: 6,
-  },
-  previewIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  previewEmoji: {
-    fontSize: 22,
-  },
-  previewLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  previewDesc: {
-    fontSize: 11,
-    textAlign: 'center',
-  },
-  // Pricing
-  loadingOffers: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    minHeight: 120,
-  },
-  cardsRow: {
-    flexDirection: 'row',
-    gap: 12,
+  group: {
+    borderRadius: 18,
+    paddingHorizontal: 16,
     marginBottom: 20,
   },
-  optionCard: {
+  benefitRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 14,
+  },
+  benefitIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  benefitText: {
     flex: 1,
-    borderWidth: 2,
-    borderRadius: 16,
-    padding: 14,
+  },
+  benefitTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  benefitDesc: {
+    fontSize: 14,
+    marginTop: 1,
+  },
+  loadingOffers: {
+    paddingVertical: 32,
     alignItems: 'center',
   },
-  optionCardSelected: {
-    shadowColor: '#3B82F6',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 6,
+  plans: {
+    gap: 10,
   },
-  popularBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
+  planCard: {
+    borderRadius: 18,
+    borderWidth: 2,
+    padding: 16,
   },
-  badgeText: {
-    color: '#fff',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  optionTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    marginTop: 10,
-    marginBottom: 6,
-  },
-  trialBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    marginBottom: 6,
-  },
-  trialText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  priceRow: {
+  planHeader: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 6,
-  },
-  priceOld: {
-    fontSize: 14,
-    textDecorationLine: 'line-through',
-    fontWeight: '500',
-  },
-  priceNew: {
-    fontSize: 26,
-    fontWeight: '800',
-  },
-  pricePeriod: {
-    fontSize: 12,
-    marginBottom: 10,
-    marginTop: 2,
-  },
-  optionFeatures: {
-    alignSelf: 'stretch',
-    gap: 5,
-  },
-  featureCheck: {
-    fontSize: 12,
-    fontWeight: '500',
+    alignItems: 'center',
+    gap: 12,
   },
   radio: {
     width: 22,
@@ -556,51 +414,91 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 12,
   },
   radioInner: {
     width: 12,
     height: 12,
     borderRadius: 6,
   },
-  // (guarantee moved to socialRow)
-  // Sticky CTA
+  planTitleBlock: {
+    flex: 1,
+  },
+  planTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  planTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    letterSpacing: -0.3,
+  },
+  badge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  badgeText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  priceBlock: {
+    alignItems: 'flex-end',
+  },
+  price: {
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+  },
+  period: {
+    fontSize: 12,
+    marginTop: 1,
+  },
+  planFeatures: {
+    marginTop: 12,
+    marginLeft: 34,
+    gap: 6,
+  },
+  featureRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  featureText: {
+    fontSize: 14,
+    flex: 1,
+  },
   stickyActions: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    paddingHorizontal: Layout.screenPaddingHorizontal,
-    paddingTop: 16,
-    paddingBottom: 36,
-    borderTopWidth: 1,
+    paddingHorizontal: Layout.screenPaddingHorizontal - 4,
+    paddingTop: 12,
+    paddingBottom: 28,
     alignItems: 'center',
   },
   ctaButton: {
-    flexDirection: 'row',
+    width: '100%',
+    minHeight: 54,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 18,
-    borderRadius: 16,
-    gap: 10,
-    width: '100%',
-    shadowColor: '#3B82F6',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 8,
   },
   ctaText: {
     color: '#FFFFFF',
     fontSize: 17,
-    fontWeight: '700',
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  trustText: {
+    fontSize: 12,
+    marginTop: 10,
   },
   laterButton: {
-    alignItems: 'center',
-    paddingVertical: 14,
+    paddingVertical: 8,
+    marginTop: 2,
   },
   laterText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '500',
   },
 });

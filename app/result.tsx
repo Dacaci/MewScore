@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
-import { StyleSheet, View, Image, ActivityIndicator, Text, Platform, Pressable, ScrollView } from 'react-native';
+import { StyleSheet, View, Image, ActivityIndicator, Pressable, ScrollView } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { ThemedText } from '@/components/themed-text';
@@ -19,6 +20,9 @@ import { saveScan } from '@/services/scan-service';
 import { analyzeLooksmax } from '@/services/looksmax-analysis';
 import { Layout } from '@/constants/layout';
 import { TIER_INFO } from '@/types/firebase';
+import { Halo } from '@/components/ui/halo';
+import { formatScore } from '@/utils/format';
+import { DESIGN_PREVIEW } from '@/config/design-preview';
 
 const LOADING_MESSAGES = [
   'Analyse de la symétrie faciale...',
@@ -62,7 +66,8 @@ export default function ResultScreen() {
       setIsAnalyzing(true);
       setError(null);
 
-      const photoBase64 = getPhotoBase64();
+      // Mode apercu design : pas de vraie photo, l'analyse est simulee.
+      const photoBase64 = getPhotoBase64() ?? (DESIGN_PREVIEW ? 'apercu' : null);
 
       if (!photoBase64) {
         setError({
@@ -85,7 +90,7 @@ export default function ResultScreen() {
       if (analysisResult.success) {
         setResult(analysisResult.result);
 
-        if (userId && photoUri) {
+        if (userId && photoUri && !DESIGN_PREVIEW) {
           try {
             await saveScan({
               userId,
@@ -110,7 +115,7 @@ export default function ResultScreen() {
           }
         }
 
-        if (userId && !isPremium) {
+        if (userId && !isPremium && !DESIGN_PREVIEW) {
           try {
             await decrementScansRemaining(userId);
             if (shouldShowDetails) {
@@ -145,8 +150,8 @@ export default function ResultScreen() {
   }, [isAnalyzing]);
 
   // useMemo doit être appelé à chaque rendu (règles des Hooks) — avant tout return conditionnel
-  const looksmaxForFallback = useMemo(() => {
-    if (!result?.rawData || (result.weaknesses && result.weaknesses.length > 0)) return null;
+  const looksmax = useMemo(() => {
+    if (!result?.rawData) return null;
     return analyzeLooksmax(
       result.rawData,
       result.pslRating,
@@ -155,11 +160,15 @@ export default function ResultScreen() {
       result.landmarkMetrics ?? null,
       user?.age ?? undefined,
     );
-  }, [result?.rawData, result?.weaknesses, result?.pslRating, result?.tier, result?.landmarkMetrics, user?.gender, user?.age]);
+  }, [result?.rawData, result?.pslRating, result?.tier, result?.landmarkMetrics, user?.gender, user?.age]);
 
   const displayWeaknesses = (result?.weaknesses && result.weaknesses.length > 0)
     ? result.weaknesses
-    : (looksmaxForFallback?.failos ?? []);
+    : (looksmax?.failos ?? []);
+
+  /** Potentiel estime : uniquement ce qui est corrigeable (peau, regard), jamais invente. */
+  const potentialScore =
+    result && looksmax && looksmax.potentialPSL > result.pslRating + 0.05 ? looksmax.potentialPSL : null;
 
   if (isAnalyzing) {
     return (
@@ -215,7 +224,7 @@ export default function ResultScreen() {
 
   const tierInfo = result ? TIER_INFO[result.tier] : null;
   const isDetailed = wasDetailedScan.current;
-  const weaknessCount = result?.weaknesses?.length ?? 0;
+  const weaknessCount = displayWeaknesses.length;
 
   // Fonction pour generer le texte de percentile personnalise
   const getPercentileValue = () => {
@@ -223,7 +232,7 @@ export default function ResultScreen() {
   };
 
   const getPercentileText = (showValue: boolean) => {
-    const percentileValue = showValue ? `${getPercentileValue()}%` : '🔒';
+    const percentileValue = showValue ? `${getPercentileValue()} %` : '•• %';
     const userGender = user?.gender;
     const userAge = user?.age;
 
@@ -245,12 +254,12 @@ export default function ResultScreen() {
       <View style={styles.lockedCardHeader}>
         <ThemedText style={styles.sectionTitle}>{title}</ThemedText>
         <View style={styles.lockBadge}>
-          <Text style={styles.lockIcon}>🔒</Text>
+          <IconSymbol name="lock.fill" size={14} color="#FF5A3C" />
         </View>
       </View>
       {showBadge && (
         <View style={styles.problemsBadge}>
-          <Text style={styles.problemsBadgeText}>{weaknessCount} problèmes trouvés</Text>
+          <Text style={styles.problemsBadgeText}>{weaknessCount} {weaknessCount > 1 ? 'points à améliorer' : 'point à améliorer'}</Text>
         </View>
       )}
       {subtitle && (
@@ -258,6 +267,103 @@ export default function ResultScreen() {
       )}
     </Card>
   );
+
+  const openPaywall = () =>
+    router.push({
+      pathname: '/paywall',
+      params: {
+        score: result ? String(result.pslRating) : undefined,
+        weaknesses: String(weaknessCount),
+        potential: potentialScore ? String(potentialScore) : undefined,
+      },
+    });
+
+  // GRATUIT / INVITE : la revelation. La note est offerte, le detail est floute.
+  if (!isDetailed && result) {
+    return (
+      <ThemedView style={styles.container}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.revealContent}>
+          <Text style={[styles.revealEyebrow, { color: colors.textSecondary }]}>TON RÉSULTAT</Text>
+
+          <View style={styles.revealHero}>
+            <Halo value={result.pslRating} max={10} size={220} delay={300}>
+              <Text style={[styles.revealScore, { color: colors.text }]}>{formatScore(result.pslRating)}</Text>
+              <Text style={[styles.scoreMax, { color: colors.textSecondary }]}>sur 10</Text>
+            </Halo>
+            <View style={[styles.tierBadge, { backgroundColor: colors.tintSoft }]}>
+              <Text style={[styles.tierLabel, { color: colors.tint }]}>{tierInfo?.label}</Text>
+            </View>
+            <Text style={[styles.revealTierDesc, { color: colors.textSecondary }]}>{tierInfo?.description}</Text>
+          </View>
+
+          {weaknessCount > 0 && (
+            <View style={[styles.revealInsight, { backgroundColor: colors.card }]}>
+              <View style={[styles.revealDot, { backgroundColor: colors.tint }]} />
+              <Text style={[styles.revealInsightText, { color: colors.text }]}>
+                {weaknessCount} {weaknessCount > 1 ? 'points à améliorer détectés' : 'point à améliorer détecté'}
+              </Text>
+            </View>
+          )}
+
+          {potentialScore && (
+            <Card style={styles.potentialCard}>
+              <Text style={[styles.potentialTitle, { color: colors.text }]}>Ton potentiel estimé</Text>
+              <View style={styles.potentialRow}>
+                <View style={styles.potentialBlock}>
+                  <Text style={[styles.potentialValue, { color: colors.textSecondary }]}>{formatScore(result.pslRating)}</Text>
+                  <Text style={[styles.potentialLabel, { color: colors.textSecondary }]}>Aujourd’hui</Text>
+                </View>
+                <IconSymbol name="arrow.right" size={20} color={colors.textSecondary} />
+                <View style={styles.potentialBlock}>
+                  <Text style={[styles.potentialValue, { color: colors.tint }]}>{formatScore(potentialScore)}</Text>
+                  <Text style={[styles.potentialLabel, { color: colors.tint }]}>Potentiel</Text>
+                </View>
+              </View>
+              <Text style={[styles.potentialNote, { color: colors.textSecondary }]}>
+                Ce que tu peux gagner en travaillant les points corrigeables (peau, regard).
+              </Text>
+            </Card>
+          )}
+
+          {result.detailedScores && (
+            <ScoreGrid scores={result.detailedScores} locked onUnlockPress={openPaywall} />
+          )}
+
+          {weaknessCount > 0 && (
+            <Pressable onPress={openPaywall} accessibilityRole="button">
+              <Card style={styles.hiddenListCard}>
+                <View style={styles.hiddenListHeader}>
+                  <Text style={[styles.potentialTitle, { color: colors.text }]}>Tes points à améliorer</Text>
+                  <IconSymbol name="lock.fill" size={14} color={colors.textSecondary} />
+                </View>
+                {Array.from({ length: Math.min(weaknessCount, 5) }).map((_, i) => (
+                  <View
+                    key={i}
+                    style={[styles.hiddenRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
+                  >
+                    <View style={[styles.hiddenIndex, { backgroundColor: colors.tintSoft }]}>
+                      <Text style={[styles.hiddenIndexText, { color: colors.tint }]}>{i + 1}</Text>
+                    </View>
+                    <View style={[styles.hiddenBar, { backgroundColor: colors.backgroundSecondary, width: `${70 - i * 12}%` }]} />
+                  </View>
+                ))}
+                <Text style={[styles.hiddenFootnote, { color: colors.textSecondary }]}>
+                  Avec, pour chacun, le plan pour le corriger.
+                </Text>
+              </Card>
+            </Pressable>
+          )}
+        </ScrollView>
+
+        <View style={[styles.revealFooter, { backgroundColor: colors.background }]}>
+          <Button title="Voir mes résultats complets" variant="accent" onPress={openPaywall} />
+          <Pressable onPress={() => router.replace('/(tabs)')} style={styles.revealLater} hitSlop={8}>
+            <Text style={[styles.revealLaterText, { color: colors.textSecondary }]}>Plus tard</Text>
+          </Pressable>
+        </View>
+      </ThemedView>
+    );
+  }
 
   return (
     <ThemedView style={styles.container}>
@@ -269,19 +375,19 @@ export default function ResultScreen() {
 
         {/* Score Card - Toujours visible */}
         <Card style={styles.scoreCard}>
-          <ThemedText style={styles.scoreLabel}>Ton score</ThemedText>
-          <View style={styles.scoreContainer}>
-            <Text style={[styles.score, { color: tierInfo?.color ?? colors.tint }]}>
-              {result?.pslRating.toFixed(1)}
+          <ThemedText style={[styles.scoreLabel, { color: colors.textSecondary }]}>Ta note</ThemedText>
+          <Halo value={result?.pslRating ?? 0} max={10} size={188}>
+            <Text style={[styles.score, { color: colors.text }]}>
+              {result ? formatScore(result.pslRating) : '—'}
             </Text>
-            <Text style={[styles.scoreMax, { color: colors.text }]}>/10</Text>
-          </View>
+            <Text style={[styles.scoreMax, { color: colors.textSecondary }]}>sur 10</Text>
+          </Halo>
 
-          {/* Tier Badge */}
-          <View style={[styles.tierBadge, { backgroundColor: tierInfo?.color ?? colors.tint }]}>
-            <Text style={styles.tierLabel}>{tierInfo?.label}</Text>
+          {/* Niveau */}
+          <View style={[styles.tierBadge, { backgroundColor: colors.tintSoft }]}>
+            <Text style={[styles.tierLabel, { color: colors.tint }]}>{tierInfo?.label}</Text>
           </View>
-          <ThemedText style={styles.tierDescription}>
+          <ThemedText style={[styles.tierDescription, { color: colors.textSecondary }]}>
             {tierInfo?.description}
           </ThemedText>
 
@@ -433,7 +539,7 @@ export default function ResultScreen() {
             {/* GRATUIT: Bouton Continuer */}
             <Button
               title="Continuer"
-              onPress={() => router.push('/paywall')}
+              onPress={openPaywall}
               style={styles.continueButton}
             />
           </>
@@ -446,6 +552,132 @@ export default function ResultScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  revealContent: {
+    paddingTop: 72,
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+  },
+  revealEyebrow: {
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.6,
+    textAlign: 'center',
+  },
+  revealHero: {
+    alignItems: 'center',
+    marginTop: 20,
+    marginBottom: 20,
+  },
+  revealScore: {
+    fontSize: 60,
+    fontWeight: '600',
+    letterSpacing: -2,
+  },
+  revealTierDesc: {
+    marginTop: 8,
+    fontSize: 15,
+    textAlign: 'center',
+  },
+  revealInsight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 14,
+    borderRadius: 16,
+    marginBottom: 12,
+  },
+  revealDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  revealInsightText: {
+    fontSize: 16,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  potentialCard: {
+    marginBottom: 12,
+  },
+  potentialTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    letterSpacing: -0.3,
+  },
+  potentialRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    marginTop: 14,
+  },
+  potentialBlock: {
+    alignItems: 'center',
+  },
+  potentialValue: {
+    fontSize: 34,
+    fontWeight: '600',
+    letterSpacing: -1,
+  },
+  potentialLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  potentialNote: {
+    marginTop: 12,
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  hiddenListCard: {
+    marginBottom: 12,
+  },
+  hiddenListHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  hiddenRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+  },
+  hiddenIndex: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hiddenIndexText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  hiddenBar: {
+    height: 12,
+    borderRadius: 6,
+  },
+  hiddenFootnote: {
+    marginTop: 6,
+    fontSize: 13,
+  },
+  revealFooter: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 28,
+  },
+  revealLater: {
+    alignItems: 'center',
+    paddingVertical: 10,
+    marginTop: 4,
+  },
+  revealLaterText: {
+    fontSize: 15,
+    fontWeight: '500',
   },
   scrollContent: {
     paddingTop: 60,
@@ -486,7 +718,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   errorTitle: {
-    color: '#ef4444',
+    color: '#FF3B30',
   },
   errorMessage: {
     textAlign: 'center',
@@ -531,40 +763,38 @@ const styles = StyleSheet.create({
     paddingTop: 16,
   },
   scoreLabel: {
-    fontSize: 14,
-    opacity: 0.7,
-    marginBottom: 8,
+    fontSize: 15,
+    fontWeight: '600',
+    marginBottom: 16,
   },
   scoreContainer: {
     flexDirection: 'row',
     alignItems: 'baseline',
   },
   score: {
-    fontSize: 72,
-    fontWeight: '700',
-    fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
+    fontSize: 52,
+    fontWeight: '600',
+    letterSpacing: -1.8,
   },
   scoreMax: {
-    fontSize: 24,
-    opacity: 0.5,
-    marginLeft: 4,
-    fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
+    fontSize: 13,
+    fontWeight: '500',
+    marginTop: -2,
   },
   tierBadge: {
-    paddingHorizontal: 20,
-    paddingVertical: 8,
-    borderRadius: 20,
-    marginTop: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+    marginTop: 20,
   },
   tierLabel: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: '700',
+    fontSize: 15,
+    fontWeight: '600',
   },
   tierDescription: {
     marginTop: 8,
-    opacity: 0.7,
     fontSize: 14,
+    textAlign: 'center',
   },
   percentileContainer: {
     marginTop: 16,
@@ -604,13 +834,13 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   greenIcon: {
-    color: '#22c55e',
+    color: '#34C759',
     fontSize: 16,
     fontWeight: '700',
     width: 20,
   },
   redIcon: {
-    color: '#ef4444',
+    color: '#FF3B30',
     fontSize: 16,
     fontWeight: '700',
     width: 20,
@@ -661,7 +891,7 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 24,
     borderWidth: 1,
-    borderColor: 'rgba(59, 130, 246, 0.4)',
+    borderColor: 'rgba(255, 90, 60, 0.4)',
   },
   planActionButtonText: {
     fontSize: 16,
@@ -671,7 +901,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(59, 130, 246, 0.15)',
+    backgroundColor: 'rgba(255, 90, 60, 0.15)',
     paddingVertical: 14,
     paddingHorizontal: 20,
     borderRadius: 12,
@@ -679,7 +909,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   premiumButtonText: {
-    color: '#3B82F6',
+    color: '#FF5A3C',
     fontSize: 15,
     fontWeight: '600',
   },
@@ -697,7 +927,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   lockBadge: {
-    backgroundColor: 'rgba(59, 130, 246, 0.2)',
+    backgroundColor: 'rgba(255, 90, 60, 0.2)',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 12,
@@ -706,7 +936,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   problemsBadge: {
-    backgroundColor: '#ef4444',
+    backgroundColor: '#FF3B30',
     alignSelf: 'flex-start',
     paddingHorizontal: 12,
     paddingVertical: 6,

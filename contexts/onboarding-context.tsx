@@ -1,22 +1,28 @@
 import { createContext, useContext, useState, ReactNode } from 'react';
 
+import type { UserGoal } from '@/types/firebase';
+
 export type Gender = 'homme' | 'femme' | null;
+export type Goal = UserGoal | null;
 
 interface OnboardingData {
   gender: Gender;
   age: number | null;
+  goal: Goal;
 }
 
 interface OnboardingContextType {
   data: OnboardingData;
   setGender: (gender: Gender) => void;
   setAge: (age: number) => void;
+  setGoal: (goal: Goal) => void;
   reset: () => void;
 }
 
 const defaultData: OnboardingData = {
   gender: null,
   age: null,
+  goal: null,
 };
 
 const OnboardingContext = createContext<OnboardingContextType | undefined>(undefined);
@@ -24,20 +30,13 @@ const OnboardingContext = createContext<OnboardingContextType | undefined>(undef
 export function OnboardingProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<OnboardingData>(defaultData);
 
-  const setGender = (gender: Gender) => {
-    setData(prev => ({ ...prev, gender }));
-  };
-
-  const setAge = (age: number) => {
-    setData(prev => ({ ...prev, age }));
-  };
-
-  const reset = () => {
-    setData(defaultData);
-  };
+  const setGender = (gender: Gender) => setData((prev) => ({ ...prev, gender }));
+  const setAge = (age: number) => setData((prev) => ({ ...prev, age }));
+  const setGoal = (goal: Goal) => setData((prev) => ({ ...prev, goal }));
+  const reset = () => setData(defaultData);
 
   return (
-    <OnboardingContext.Provider value={{ data, setGender, setAge, reset }}>
+    <OnboardingContext.Provider value={{ data, setGender, setAge, setGoal, reset }}>
       {children}
     </OnboardingContext.Provider>
   );

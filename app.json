@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "MewScore",
+    "name": "BeautyScore",
     "slug": "GlowScore",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -12,8 +12,8 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.mewscore.app",
       "infoPlist": {
-        "NSCameraUsageDescription": "MewScore a besoin d'accéder à la caméra pour analyser ton visage.",
-        "NSPhotoLibraryUsageDescription": "MewScore a besoin d'accéder à ta photothèque pour choisir une photo à analyser.",
+        "NSCameraUsageDescription": "BeautyScore a besoin d'accéder à la caméra pour analyser ton visage.",
+        "NSPhotoLibraryUsageDescription": "BeautyScore a besoin d'accéder à ta photothèque pour choisir une photo à analyser.",
         "NSPhotoLibraryAddUsageDescription": "Pour enregistrer une photo."
       }
     },
@@ -48,7 +48,8 @@
           }
         }
       ],
-      "@react-native-google-signin/google-signin"
+      "@react-native-google-signin/google-signin",
+      "expo-localization"
     ],
     "experiments": {
       "typedRoutes": true,

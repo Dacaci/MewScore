@@ -61,6 +61,15 @@ const MAPPING: IconMapping = {
   'rectangle.portrait.and.arrow.right': 'logout',
   'trash.fill': 'delete',
   'moon.fill': 'dark-mode',
+  'arrow.counterclockwise': 'refresh',
+  'arrow.right': 'arrow-forward',
+  'arrow.uturn.backward': 'undo',
+  'checkmark.shield.fill': 'verified-user',
+  'list.bullet.rectangle.fill': 'view-list',
+  'lock.open.fill': 'lock-open',
+  'person.text.rectangle': 'badge',
+  'play.fill': 'play-arrow',
+  'checkmark': 'check',
 };
 
 const FALLBACK_ICON: MaterialIconName = 'category';

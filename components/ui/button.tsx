@@ -1,11 +1,13 @@
-import { Pressable, StyleSheet, Text, ViewStyle, TextStyle } from 'react-native';
+import { Pressable, StyleSheet, ViewStyle, TextStyle } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 interface ButtonProps {
   title: string;
   onPress: () => void;
-  variant?: 'primary' | 'outline' | 'secondary';
+  /** primary = graphite (action principale) · accent = corail Halo · outline / secondary = discrets */
+  variant?: 'primary' | 'accent' | 'outline' | 'secondary';
   disabled?: boolean;
   style?: ViewStyle;
   textStyle?: TextStyle;
@@ -24,75 +26,36 @@ export function Button({
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
 
-  const getButtonStyle = () => {
-    switch (variant) {
-      case 'primary':
-        return {
-          backgroundColor: colors.tint,
-          shadowColor: colors.shadow,
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.1,
-          shadowRadius: 4,
-          elevation: 3,
-        };
-      case 'outline':
-        return {
-          backgroundColor: 'transparent',
-          borderWidth: 2,
-          borderColor: colors.tint,
-        };
-      case 'secondary':
-        return {
-          backgroundColor: colors.backgroundSecondary,
-          borderWidth: 1,
-          borderColor: colors.border,
-        };
-      default:
-        return { backgroundColor: colors.tint };
-    }
+  const variants: Record<NonNullable<ButtonProps['variant']>, { button: ViewStyle; text: string }> = {
+    primary: { button: { backgroundColor: colors.primary }, text: colors.onPrimary },
+    accent: { button: { backgroundColor: colors.tint }, text: '#FFFFFF' },
+    outline: { button: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border }, text: colors.text },
+    secondary: { button: { backgroundColor: colors.card }, text: colors.text },
   };
-
-  const getTextColor = () => {
-    switch (variant) {
-      case 'primary':
-        return '#FFFFFF';
-      case 'outline':
-        return colors.tint;
-      case 'secondary':
-        return colors.text;
-      default:
-        return '#FFFFFF';
-    }
-  };
+  const v = variants[variant];
 
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
       style={({ pressed }) => [
         styles.button,
-        getButtonStyle(),
+        v.button,
         disabled && styles.disabled,
         pressed && styles.pressed,
         style,
       ]}>
-      <Text
-        style={[
-          styles.text,
-          { color: getTextColor() },
-          disabled && styles.textDisabled,
-          textStyle,
-        ]}>
-        {title}
-      </Text>
+      <Text style={[styles.text, { color: v.text }, textStyle]}>{title}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   button: {
-    paddingVertical: 16,
+    minHeight: 52,
+    paddingVertical: 15,
     paddingHorizontal: 24,
     borderRadius: 14,
     alignItems: 'center',
@@ -101,15 +64,13 @@ const styles = StyleSheet.create({
   text: {
     fontSize: 17,
     fontWeight: '600',
+    letterSpacing: -0.2,
   },
   disabled: {
-    opacity: 0.5,
+    opacity: 0.4,
   },
   pressed: {
-    opacity: 0.9,
+    opacity: 0.85,
     transform: [{ scale: 0.98 }],
-  },
-  textDisabled: {
-    opacity: 0.7,
   },
 });

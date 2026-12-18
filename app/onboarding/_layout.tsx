@@ -6,15 +6,11 @@ export default function OnboardingLayout() {
       screenOptions={{
         headerShown: false,
         animation: 'slide_from_right',
-        contentStyle: { backgroundColor: '#000' },
+        contentStyle: { backgroundColor: '#F5F5F7' },
       }}
     >
       <Stack.Screen name="index" />
-      <Stack.Screen name="gender" />
-      <Stack.Screen name="painpoints" />
-      <Stack.Screen name="potential" />
-      <Stack.Screen name="motivation" />
-      <Stack.Screen name="loading" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="questions" options={{ gestureEnabled: false }} />
     </Stack>
   );
 }

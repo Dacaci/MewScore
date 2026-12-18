@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useRouter } from 'expo-router';
 
 import { ThemedText } from '@/components/themed-text';
@@ -13,6 +14,7 @@ import { Colors } from '@/constants/theme';
 import { Layout } from '@/constants/layout';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { updateUserProfile } from '@/services/auth-service';
+import { AccountDeletionError, deleteAccount } from '@/services/account-service';
 import { UserGender } from '@/types/firebase';
 
 const AGES = Array.from({ length: 50 }, (_, i) => i + 14);
@@ -21,7 +23,7 @@ export default function ProfileScreen() {
   const router = useRouter();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
-  const { user, userId, isAuthenticated, isLoading, logout, refreshUserData } = useAuth();
+  const { user, userId, isAuthenticated, isLoading, isGuest, logout, refreshUserData } = useAuth();
   const { themeMode, setThemeMode, isDark } = useTheme();
 
   const [showEditModal, setShowEditModal] = useState(false);
@@ -55,7 +57,10 @@ export default function ProfileScreen() {
   };
 
   const handleLogout = async () => {
-    Alert.alert('Déconnexion', 'Veux-tu vraiment te déconnecter ?', [
+    const message = isGuest
+      ? 'Ton compte n’est pas sauvegardé : en te déconnectant, tu perdras tes scans et ton historique. Sauvegarde-le d’abord.'
+      : 'Veux-tu vraiment te déconnecter ?';
+    Alert.alert('Déconnexion', message, [
       { text: 'Annuler', style: 'cancel' },
       {
         text: 'Se déconnecter',
@@ -69,6 +74,59 @@ export default function ProfileScreen() {
         },
       },
     ]);
+  };
+
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const runDeleteAccount = async () => {
+    setIsDeleting(true);
+    try {
+      await deleteAccount();
+      // onAuthStateChanged passe a null : la navigation renvoie vers l'onboarding.
+    } catch (err) {
+      if (err instanceof AccountDeletionError && err.code === 'requires-recent-login') {
+        Alert.alert(
+          'Reconnexion nécessaire',
+          'Par sécurité, reconnecte-toi puis retourne dans Profil pour supprimer ton compte.',
+          [
+            { text: 'Annuler', style: 'cancel' },
+            { text: 'Se reconnecter', onPress: () => { logout().catch(() => {}); } },
+          ]
+        );
+      } else {
+        Alert.alert('Erreur', 'Impossible de supprimer ton compte. Réessaie plus tard.');
+      }
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleDeleteAccount = () => {
+    const subscriptionNote = user?.isPremium
+      ? '\n\nAttention : ton abonnement n’est pas résilié automatiquement. Résilie-le dans ' +
+        (Platform.OS === 'ios' ? 'les réglages de l’App Store.' : 'le Play Store (Paiements et abonnements).')
+      : '';
+    Alert.alert(
+      'Supprimer mon compte',
+      'Ton compte, tes scans, ton historique et ta progression seront supprimés définitivement. Cette action est irréversible.' +
+        subscriptionNote,
+      [
+        { text: 'Annuler', style: 'cancel' },
+        ...(user?.isPremium && Platform.OS === 'android'
+          ? [{ text: 'Gérer l’abonnement', onPress: () => { Linking.openURL('https://play.google.com/store/account/subscriptions'); } }]
+          : []),
+        {
+          text: 'Supprimer',
+          style: 'destructive' as const,
+          onPress: () => {
+            Alert.alert('Dernière confirmation', 'Supprimer définitivement ton compte ?', [
+              { text: 'Annuler', style: 'cancel' },
+              { text: 'Oui, supprimer', style: 'destructive', onPress: runDeleteAccount },
+            ]);
+          },
+        },
+      ]
+    );
   };
 
   const toggleDarkMode = () => {
@@ -120,10 +178,10 @@ export default function ProfileScreen() {
             <IconSymbol name="person.fill" size={40} color={colors.tint} />
           </View>
           <ThemedText type="title" style={styles.userName}>
-            {(user?.email ?? '').split('@')[0]}
+            {isGuest || !user?.email ? 'Invité' : user.email.split('@')[0]}
           </ThemedText>
           <ThemedText style={[styles.userEmail, { color: colors.textSecondary }]}>
-            {user?.email}
+            {isGuest || !user?.email ? 'Compte non sauvegardé' : user.email}
           </ThemedText>
           <View style={[styles.statusBadge, { backgroundColor: user?.isPremium ? colors.tint : colors.backgroundSecondary }]}>
             <ThemedText style={[styles.statusText, { color: user?.isPremium ? '#fff' : colors.textSecondary }]}>
@@ -131,6 +189,22 @@ export default function ProfileScreen() {
             </ThemedText>
           </View>
         </View>
+
+        {/* Invite : proposer de sauvegarder le compte */}
+        {isGuest && (
+          <Card style={styles.card}>
+            <View style={styles.cardHeader}>
+              <View style={[styles.cardIcon, { backgroundColor: colors.tintSoft }]}>
+                <IconSymbol name="checkmark.shield.fill" size={20} color={colors.tint} />
+              </View>
+              <ThemedText type="defaultSemiBold">Sauvegarde ton compte</ThemedText>
+            </View>
+            <ThemedText style={[styles.guestText, { color: colors.textSecondary }]}>
+              Garde tes scans, ton historique et ton abonnement si tu changes de téléphone.
+            </ThemedText>
+            <Button title="Sauvegarder mon compte" onPress={() => router.push('/save-account')} />
+          </Card>
+        )}
 
         {/* Scans Card */}
         <Card style={styles.card}>
@@ -201,6 +275,18 @@ export default function ProfileScreen() {
             variant="outline"
             onPress={handleLogout}
           />
+          <Pressable
+            style={[styles.dangerButton, { borderColor: colors.error, opacity: isDeleting ? 0.6 : 1 }]}
+            onPress={handleDeleteAccount}
+            disabled={isDeleting}
+            accessibilityRole="button"
+          >
+            {isDeleting ? (
+              <ActivityIndicator color={colors.error} />
+            ) : (
+              <Text style={[styles.dangerButtonText, { color: colors.error }]}>Supprimer mon compte</Text>
+            )}
+          </Pressable>
         </View>
 
         {/* Edit Modal */}
@@ -291,6 +377,11 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
+  guestText: {
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 14,
+  },
   container: {
     flex: 1,
   },

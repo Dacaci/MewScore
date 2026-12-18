@@ -1,90 +1,76 @@
-import { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, View, ScrollView, ActivityIndicator, Animated, Easing } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, StyleSheet, View, ScrollView, ActivityIndicator } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Halo } from '@/components/ui/halo';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { Text } from '@/components/ui/text';
 import { useAuth } from '@/contexts/auth-context';
 import { Colors } from '@/constants/theme';
 import { Layout } from '@/constants/layout';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { setPhotoBase64 } from '@/services/photo-store';
+import { getLastScan, type LastScanData } from '@/services/scan-service';
+import { formatScore } from '@/utils/format';
+
+function todayLabel(): string {
+  try {
+    return new Date()
+      .toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+      .toUpperCase();
+  } catch {
+    return '';
+  }
+}
 
 export default function HomeScreen() {
   const router = useRouter();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
-  const { user, isAuthenticated, isLoading } = useAuth();
+  const { user, userId, isAuthenticated, isLoading } = useAuth();
+  const [lastScan, setLastScan] = useState<LastScanData | null>(null);
 
   const scansRemaining = user?.scansRemaining ?? 0;
   const isPremium = user?.isPremium ?? false;
   const canScan = isAuthenticated && (scansRemaining > 0 || isPremium);
+  const streak = user?.currentStreak ?? 0;
 
-  // Animation for scanning effect
-  const scanLineAnim = useRef(new Animated.Value(0)).current;
-  const pulseAnim = useRef(new Animated.Value(1)).current;
+  useFocusEffect(
+    useCallback(() => {
+      if (!userId) return;
+      let active = true;
+      getLastScan(userId).then((scan) => {
+        if (active) setLastScan(scan);
+      });
+      return () => {
+        active = false;
+      };
+    }, [userId])
+  );
 
-  useEffect(() => {
-    // Scan line animation - goes down only, then resets to top
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(scanLineAnim, {
-          toValue: 1,
-          duration: 1500,
-          easing: Easing.linear,
-          useNativeDriver: true,
-        }),
-        Animated.timing(scanLineAnim, {
-          toValue: 0,
-          duration: 0,
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
-
-    // Pulse animation
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.03,
-          duration: 1500,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 1500,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
-  }, []);
-
-  const handleScanPress = () => {
+  const goToScanOrPaywall = () => {
     if (!isAuthenticated) {
       router.push('/(auth)/login');
-      return;
+      return false;
     }
-    if (scansRemaining === 0 && !isPremium) {
+    if (!canScan) {
       router.push('/paywall');
-      return;
+      return false;
     }
-    router.push('/scanner');
+    return true;
+  };
+
+  const handleScanPress = () => {
+    if (goToScanOrPaywall()) router.push('/scanner');
   };
 
   const handleImportPress = async () => {
-    if (!isAuthenticated) {
-      router.push('/(auth)/login');
-      return;
-    }
-    if (scansRemaining === 0 && !isPremium) {
-      router.push('/paywall');
-      return;
-    }
+    if (!goToScanOrPaywall()) return;
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
@@ -113,174 +99,75 @@ export default function HomeScreen() {
     );
   }
 
-  const scanLineTranslate = scanLineAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-70, 70],
-  });
+  const score = lastScan?.pslRating;
+  const hasScore = typeof score === 'number';
 
   return (
     <ThemedView style={styles.container}>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
-        {/* Header with logo */}
-        <View style={styles.header}>
-          <ThemedText style={[styles.logoText, { color: colors.tint }]}>
-            MewScore
-          </ThemedText>
-          <ThemedText style={[styles.tagline, { color: colors.textSecondary }]}>
-            Analyse et améliore ton apparence
-          </ThemedText>
-        </View>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        {/* En-tete facon Apple : date + grand titre */}
+        <Text style={[styles.date, { color: colors.textSecondary }]}>{todayLabel()}</Text>
+        <ThemedText type="title">Résumé</ThemedText>
 
-        {/* Scan Animation Container */}
-        <Animated.View
-          style={[
-            styles.scanContainer,
-            {
-              backgroundColor: colors.backgroundSecondary,
-              borderColor: colors.border,
-              transform: [{ scale: pulseAnim }],
-            },
-          ]}
-        >
-          {/* Face outline */}
-          <View style={[styles.faceOutline, { borderColor: colors.tint + '40' }]}>
-            <IconSymbol name="face.smiling" size={80} color={colors.tint + '60'} />
+        {/* Halo : la note */}
+        <Card style={styles.haloCard}>
+          <Halo value={hasScore ? score : 0} max={10} size={176} animated={hasScore}>
+            <Text style={[styles.haloScore, { color: colors.text }]}>{hasScore ? formatScore(score) : '—'}</Text>
+          </Halo>
+          <Text style={[styles.haloLabel, { color: colors.text }]}>{hasScore ? 'Ta note' : 'Ta note t’attend'}</Text>
+          <Text style={[styles.haloSub, { color: colors.textSecondary }]}>
+            {hasScore
+              ? user?.bestScore
+                ? `Meilleure note : ${formatScore(user.bestScore)}`
+                : 'Dernière analyse'
+              : 'Fais ton premier scan pour découvrir ta note.'}
+          </Text>
+        </Card>
 
-            {/* Scan line */}
-            <Animated.View
-              style={[
-                styles.scanLine,
-                {
-                  backgroundColor: colors.tint,
-                  transform: [{ translateY: scanLineTranslate }],
-                },
-              ]}
-            />
+        {/* Tuiles */}
+        {isAuthenticated && (
+          <View style={styles.tiles}>
+            <Card style={styles.tile}>
+              <Text style={[styles.tileLabel, { color: colors.textSecondary }]}>Scans</Text>
+              <Text style={[styles.tileValue, { color: colors.text }]}>
+                {isPremium ? 'Illimités' : String(scansRemaining)}
+              </Text>
+            </Card>
+            <Card style={styles.tile}>
+              <Text style={[styles.tileLabel, { color: colors.textSecondary }]}>Série</Text>
+              <Text style={[styles.tileValue, { color: colors.text }]}>
+                {streak} <Text style={[styles.tileUnit, { color: colors.textSecondary }]}>{streak > 1 ? 'jours' : 'jour'}</Text>
+              </Text>
+            </Card>
           </View>
+        )}
 
-          {/* Status badge */}
-          {isAuthenticated && (
-            <View style={[styles.statusBadge, { backgroundColor: colors.tint + '15' }]}>
-              <ThemedText style={[styles.statusText, { color: colors.tint }]}>
-                {isPremium ? 'Premium - Illimité' : `${scansRemaining} scan${scansRemaining !== 1 ? 's' : ''} restant${scansRemaining !== 1 ? 's' : ''}`}
-              </ThemedText>
-            </View>
-          )}
-        </Animated.View>
-
-        {/* Action Buttons */}
-        <View style={styles.actionsContainer}>
-          <Pressable
-            onPress={handleScanPress}
-            style={({ pressed }) => [
-              styles.actionButton,
-              {
-                backgroundColor: colors.tint,
-                opacity: pressed ? 0.9 : 1,
-                transform: [{ scale: pressed ? 0.98 : 1 }],
-              },
-            ]}
-          >
-            <IconSymbol name="camera.fill" size={24} color="#FFFFFF" />
-            <ThemedText style={styles.actionButtonText}>
-              Scanner mon visage
-            </ThemedText>
-          </Pressable>
-
+        {/* Actions */}
+        <View style={styles.actions}>
+          <Button title="Scanner mon visage" onPress={handleScanPress} />
           <Pressable
             onPress={handleImportPress}
-            style={({ pressed }) => [
-              styles.actionButton,
-              styles.actionButtonSecondary,
-              {
-                backgroundColor: colors.backgroundSecondary,
-                borderColor: colors.border,
-                opacity: pressed ? 0.9 : 1,
-                transform: [{ scale: pressed ? 0.98 : 1 }],
-              },
-            ]}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.importRow, { backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 }]}
           >
-            <IconSymbol name="photo.fill" size={24} color={colors.tint} />
-            <ThemedText style={[styles.actionButtonText, { color: colors.text }]}>
-              Importer une photo
-            </ThemedText>
+            <IconSymbol name="photo.fill" size={20} color={colors.text} />
+            <Text style={[styles.importText, { color: colors.text }]}>Importer une photo</Text>
+            <IconSymbol name="chevron.right" size={18} color={colors.textSecondary} />
           </Pressable>
         </View>
 
-        {/* No scans CTA - More prominent */}
         {isAuthenticated && !canScan && (
-          <Pressable
-            onPress={() => router.push('/paywall')}
-            style={[styles.premiumCtaButton, { backgroundColor: colors.tint }]}
-          >
-            <ThemedText style={styles.premiumCtaButtonText}>
-              Débloquer plus de scans
-            </ThemedText>
-          </Pressable>
+          <Button title="Débloquer plus de scans" variant="accent" onPress={() => router.push('/paywall')} />
         )}
 
-        {/* Login CTA for non-authenticated users */}
         {!isAuthenticated && (
           <View style={styles.authContainer}>
-            <ThemedText style={[styles.authText, { color: colors.textSecondary }]}>
-              Connecte-toi pour commencer ton analyse
-            </ThemedText>
-            <View style={styles.authButtons}>
-              <Button
-                title="Se connecter"
-                onPress={() => router.push('/(auth)/login')}
-                style={styles.authButton}
-              />
-              <Pressable onPress={() => router.push('/(auth)/register')}>
-                <ThemedText style={[styles.registerLink, { color: colors.tint }]}>
-                  Créer un compte
-                </ThemedText>
-              </Pressable>
-            </View>
+            <Text style={[styles.authText, { color: colors.textSecondary }]}>
+              Connecte-toi pour commencer ton analyse.
+            </Text>
+            <Button title="Se connecter" onPress={() => router.push('/(auth)/login')} style={styles.authButton} />
           </View>
         )}
-
-        {/* Features list */}
-        <View style={styles.featuresContainer}>
-          <View style={styles.featureItem}>
-            <View style={[styles.featureIcon, { backgroundColor: colors.tint + '15' }]}>
-              <IconSymbol name="sparkles" size={20} color={colors.tint} />
-            </View>
-            <View style={styles.featureText}>
-              <ThemedText style={styles.featureTitle}>Analyse faciale</ThemedText>
-              <ThemedText style={[styles.featureDesc, { color: colors.textSecondary }]}>
-                Score basé sur les proportions faciales
-              </ThemedText>
-            </View>
-          </View>
-
-          <View style={styles.featureItem}>
-            <View style={[styles.featureIcon, { backgroundColor: colors.success + '15' }]}>
-              <IconSymbol name="lightbulb.fill" size={20} color={colors.success} />
-            </View>
-            <View style={styles.featureText}>
-              <ThemedText style={styles.featureTitle}>Conseils personnalisés</ThemedText>
-              <ThemedText style={[styles.featureDesc, { color: colors.textSecondary }]}>
-                Recommandations adaptées à ton profil
-              </ThemedText>
-            </View>
-          </View>
-
-          <View style={styles.featureItem}>
-            <View style={[styles.featureIcon, { backgroundColor: colors.warning + '15' }]}>
-              <IconSymbol name="chart.line.uptrend.xyaxis" size={20} color={colors.warning} />
-            </View>
-            <View style={styles.featureText}>
-              <ThemedText style={styles.featureTitle}>Suivi progression</ThemedText>
-              <ThemedText style={[styles.featureDesc, { color: colors.textSecondary }]}>
-                Visualise ton évolution dans le temps
-              </ThemedText>
-            </View>
-          </View>
-        </View>
       </ScrollView>
     </ThemedView>
   );
@@ -297,88 +184,76 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    paddingTop: Layout.screenPaddingTop,
-    paddingHorizontal: Layout.screenPaddingHorizontal,
+    paddingTop: Layout.screenPaddingTop - 16,
+    paddingHorizontal: Layout.screenPaddingHorizontal - 4,
     paddingBottom: 40,
   },
-  header: {
-    alignItems: 'center',
-    marginBottom: 32,
-  },
-  logoText: {
-    fontSize: 32,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-  },
-  tagline: {
-    fontSize: 16,
-    marginTop: 8,
-  },
-  scanContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 40,
-    borderRadius: 24,
-    borderWidth: 1,
-    marginBottom: 32,
-  },
-  faceOutline: {
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    borderWidth: 3,
-    borderStyle: 'dashed',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  scanLine: {
-    position: 'absolute',
-    width: '100%',
-    height: 3,
-    borderRadius: 2,
-  },
-  statusBadge: {
-    marginTop: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-  },
-  statusText: {
-    fontSize: 14,
+  date: {
+    fontSize: 13,
     fontWeight: '600',
+    letterSpacing: 0.2,
+    marginBottom: 2,
   },
-  actionsContainer: {
+  haloCard: {
+    alignItems: 'center',
+    paddingVertical: 28,
+    marginTop: 20,
+  },
+  haloScore: {
+    fontSize: 46,
+    fontWeight: '600',
+    letterSpacing: -1.5,
+  },
+  haloLabel: {
+    fontSize: 17,
+    fontWeight: '600',
+    marginTop: 16,
+    letterSpacing: -0.3,
+  },
+  haloSub: {
+    fontSize: 14,
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  tiles: {
+    flexDirection: 'row',
     gap: 12,
-    marginBottom: 24,
+    marginTop: 12,
   },
-  actionButton: {
+  tile: {
+    flex: 1,
+  },
+  tileLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  tileValue: {
+    fontSize: 24,
+    fontWeight: '600',
+    letterSpacing: -0.6,
+    marginTop: 4,
+  },
+  tileUnit: {
+    fontSize: 15,
+    fontWeight: '400',
+  },
+  actions: {
+    gap: 12,
+    marginTop: 24,
+    marginBottom: 12,
+  },
+  importRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: 12,
-    paddingVertical: 18,
-    borderRadius: 16,
-  },
-  actionButtonSecondary: {
-    borderWidth: 1,
-  },
-  actionButtonText: {
-    fontSize: 17,
-    fontWeight: '600',
-    color: '#FFFFFF',
-  },
-  premiumCtaButton: {
-    alignItems: 'center',
     paddingVertical: 16,
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
     borderRadius: 14,
-    marginBottom: 8,
   },
-  premiumCtaButtonText: {
-    fontSize: 17,
-    fontWeight: '600',
-    color: '#FFFFFF',
+  importText: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '500',
   },
   authContainer: {
     alignItems: 'center',
@@ -389,42 +264,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     textAlign: 'center',
   },
-  authButtons: {
-    alignItems: 'center',
-    gap: 12,
-  },
   authButton: {
-    minWidth: 200,
-  },
-  registerLink: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  featuresContainer: {
-    marginTop: 16,
-    gap: 16,
-  },
-  featureItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-  },
-  featureIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  featureText: {
-    flex: 1,
-  },
-  featureTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    marginBottom: 2,
-  },
-  featureDesc: {
-    fontSize: 13,
+    minWidth: 220,
   },
 });

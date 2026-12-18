@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
-import { StyleSheet, View, Text, Pressable, ScrollView, ActivityIndicator, Image } from 'react-native';
+import { StyleSheet, View, Pressable, ScrollView, ActivityIndicator, Image } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';

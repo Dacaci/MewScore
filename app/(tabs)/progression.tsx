@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
-import { StyleSheet, View, ScrollView, Pressable, RefreshControl, Text, Alert } from 'react-native';
+import { StyleSheet, View, ScrollView, Pressable, RefreshControl, Alert } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useRouter } from 'expo-router';
 
 import { ThemedText } from '@/components/themed-text';

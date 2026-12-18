@@ -89,7 +89,7 @@ export default function RegisterScreen() {
             Créer un compte
           </ThemedText>
           <ThemedText style={styles.subtitle}>
-            Rejoins MewScore et obtiens 3 scans gratuits
+            Rejoins BeautyScore et obtiens 3 scans gratuits
           </ThemedText>
         </View>
 

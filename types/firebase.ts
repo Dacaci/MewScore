@@ -2,6 +2,9 @@ import { Timestamp } from 'firebase/firestore';
 
 export type UserGender = 'homme' | 'femme';
 
+/** Objectif choisi a l'onboarding. */
+export type UserGoal = 'connaitre' | 'peau' | 'visage' | 'confiance';
+
 export interface User {
   email: string;
   createdAt: Timestamp;
@@ -10,6 +13,9 @@ export interface User {
   detailedReportsRemaining: number;
   gender?: UserGender;
   age?: number;
+  goal?: UserGoal;
+  /** Compte invite (connexion anonyme, sans email). Passe a false quand le compte est sauvegarde. */
+  isGuest?: boolean;
   // Streak & Analytics
   currentStreak?: number;
   longestStreak?: number;
@@ -20,7 +26,8 @@ export interface User {
   bestFeature?: string;
 }
 
-// PSL Tier System
+// Niveaux de note (cles historiques conservees en base ; libelles affiches neutres)
+// La couleur est toujours le corail Halo : la note a une seule couleur, celle de la marque.
 export type PSLTier = 'subhuman' | 'ltn' | 'mtn' | 'htn' | 'chadlite' | 'chad' | 'gigachad';
 
 export interface TierInfo {
@@ -33,45 +40,45 @@ export interface TierInfo {
 export const TIER_INFO: Record<PSLTier, TierInfo> = {
   subhuman: {
     tier: 'subhuman',
-    label: 'Debutant',
-    description: 'En dessous de la moyenne - gros potentiel d\'amelioration',
-    color: '#ef4444',
+    label: 'En progression',
+    description: 'Beaucoup de marge de progression',
+    color: '#FF5A3C',
   },
   ltn: {
     tier: 'ltn',
-    label: 'Normie -',
-    description: 'Legerement sous la moyenne',
-    color: '#f97316',
+    label: 'Bon départ',
+    description: 'Juste sous la moyenne',
+    color: '#FF5A3C',
   },
   mtn: {
     tier: 'mtn',
-    label: 'Normie',
-    description: 'Dans la moyenne',
-    color: '#eab308',
+    label: 'Dans la moyenne',
+    description: 'Comme la majorité des gens',
+    color: '#FF5A3C',
   },
   htn: {
     tier: 'htn',
-    label: 'Normie +',
-    description: 'Au dessus de la moyenne',
-    color: '#84cc16',
+    label: 'Au-dessus de la moyenne',
+    description: 'Mieux que la majorité des gens',
+    color: '#FF5A3C',
   },
   chadlite: {
     tier: 'chadlite',
     label: 'Attractif',
-    description: 'Tres attractif - Top 15%',
-    color: '#22c55e',
+    description: 'Très attractif · Top 15 %',
+    color: '#FF5A3C',
   },
   chad: {
     tier: 'chad',
-    label: 'Tres attractif',
-    description: 'Excellente apparence - Top 5%',
-    color: '#14b8a6',
+    label: 'Très attractif',
+    description: 'Excellente apparence · Top 5 %',
+    color: '#FF5A3C',
   },
   gigachad: {
     tier: 'gigachad',
-    label: 'Top model',
-    description: 'Niveau mannequin - Top 1%',
-    color: '#8b5cf6',
+    label: 'Exceptionnel',
+    description: 'Niveau mannequin · Top 1 %',
+    color: '#FF5A3C',
   },
 };
 

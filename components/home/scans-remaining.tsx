@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
@@ -61,7 +62,7 @@ const styles = StyleSheet.create({
   reportBadge: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#8b5cf6',
+    color: '#FF5A3C',
     marginTop: 4,
   },
 });

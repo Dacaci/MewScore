@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
-import { StyleSheet, View, ScrollView, RefreshControl, Pressable, Text } from 'react-native';
+import { StyleSheet, View, ScrollView, RefreshControl, Pressable } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useRouter } from 'expo-router';
 
 import { ThemedText } from '@/components/themed-text';
@@ -15,6 +16,8 @@ import { Layout } from '@/constants/layout';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { getLastScan, LastScanData } from '@/services/scan-service';
 import { TIER_INFO } from '@/types/firebase';
+import { Halo } from '@/components/ui/halo';
+import { formatScore } from '@/utils/format';
 
 export default function ConseilsScreen() {
   const router = useRouter();
@@ -133,7 +136,7 @@ export default function ConseilsScreen() {
           <ThemedText style={styles.cardTitle}>{title}</ThemedText>
         </View>
         <View style={styles.lockBadge}>
-          <ThemedText style={styles.lockIcon}>🔒</ThemedText>
+          <IconSymbol name="lock.fill" size={14} color="#FF5A3C" />
         </View>
       </View>
       {showBadge && weaknessCount > 0 && (
@@ -146,8 +149,6 @@ export default function ConseilsScreen() {
 
   // UTILISATEUR GRATUIT: Afficher contenu verrouille mais attractif
   if (!isPremium) {
-    const tierInfo = lastScan?.tier ? TIER_INFO[lastScan.tier] : null;
-
     return (
       <ThemedView style={styles.container}>
         <ScrollView showsVerticalScrollIndicator={false}>
@@ -161,16 +162,15 @@ export default function ConseilsScreen() {
           {/* Score Card - Visible pour tous */}
           {lastScan && (lastScan.pslRating != null || lastScan.tier) && (
             <Card style={styles.scoreCard}>
-              <ThemedText style={styles.scoreLabel}>Ton score</ThemedText>
-              <View style={styles.scoreRow}>
-                <Text style={[styles.scoreValue, { color: tierInfo?.color ?? colors.tint }]}>
-                  {lastScan.pslRating != null ? lastScan.pslRating.toFixed(1) : '–'}
+              <ThemedText style={[styles.scoreLabel, { color: colors.textSecondary }]}>Ta note</ThemedText>
+              <Halo value={lastScan.pslRating ?? 0} max={10} size={140}>
+                <Text style={[styles.scoreValue, { color: colors.text }]}>
+                  {lastScan.pslRating != null ? formatScore(lastScan.pslRating) : '–'}
                 </Text>
-                <Text style={[styles.scoreMax, { color: colors.text }]}>/10</Text>
-              </View>
-              {lastScan.tier && tierInfo && (
-                <View style={[styles.tierBadge, { backgroundColor: tierInfo.color }]}>
-                  <Text style={styles.tierBadgeText}>{tierInfo.label}</Text>
+              </Halo>
+              {lastScan.tier && TIER_INFO[lastScan.tier] && (
+                <View style={[styles.tierBadge, { backgroundColor: colors.tintSoft }]}>
+                  <Text style={[styles.tierBadgeText, { color: colors.tint }]}>{TIER_INFO[lastScan.tier].label}</Text>
                 </View>
               )}
             </Card>
@@ -186,11 +186,11 @@ export default function ConseilsScreen() {
           )}
 
           {/* Cards verrouilees avec infos attractives */}
-          <LockedCard icon="checkmark.circle.fill" iconColor="#22c55e" title="Tes points forts" />
-          <LockedCard icon="exclamationmark.triangle.fill" iconColor="#f97316" title="À améliorer" showBadge />
-          <LockedCard icon="lightbulb.fill" iconColor="#3B82F6" title="Conseils personnalisés" />
-          <LockedCard icon="sparkles" iconColor="#8b5cf6" title="Conseils looksmaxing" />
-          <LockedCard icon="chart.line.uptrend.xyaxis" iconColor="#06b6d4" title="Métriques faciales" />
+          <LockedCard icon="checkmark.circle.fill" iconColor="#34C759" title="Tes points forts" />
+          <LockedCard icon="exclamationmark.triangle.fill" iconColor="#FF9F0A" title="À améliorer" showBadge />
+          <LockedCard icon="lightbulb.fill" iconColor="#FF5A3C" title="Conseils personnalisés" />
+          <LockedCard icon="sparkles" iconColor="#FF5A3C" title="Conseils looksmaxing" />
+          <LockedCard icon="chart.line.uptrend.xyaxis" iconColor="#86868B" title="Métriques faciales" />
 
           {/* Bouton Premium */}
           <Pressable
@@ -227,16 +227,15 @@ export default function ConseilsScreen() {
         {/* Carte score + tier (comme sur l'écran Résultat) */}
         {(lastScan.pslRating != null || lastScan.tier) && (
           <Card style={styles.scoreCard}>
-            <ThemedText style={styles.scoreLabel}>Ton score</ThemedText>
-            <View style={styles.scoreRow}>
-              <Text style={[styles.scoreValue, { color: (lastScan.tier && TIER_INFO[lastScan.tier]) ? TIER_INFO[lastScan.tier].color : colors.tint }]}>
-                {lastScan.pslRating != null ? lastScan.pslRating.toFixed(1) : '–'}
+            <ThemedText style={[styles.scoreLabel, { color: colors.textSecondary }]}>Ta note</ThemedText>
+            <Halo value={lastScan.pslRating ?? 0} max={10} size={140}>
+              <Text style={[styles.scoreValue, { color: colors.text }]}>
+                {lastScan.pslRating != null ? formatScore(lastScan.pslRating) : '–'}
               </Text>
-              <Text style={[styles.scoreMax, { color: colors.text }]}>/10</Text>
-            </View>
+            </Halo>
             {lastScan.tier && TIER_INFO[lastScan.tier] && (
-              <View style={[styles.tierBadge, { backgroundColor: TIER_INFO[lastScan.tier].color }]}>
-                <Text style={styles.tierBadgeText}>{TIER_INFO[lastScan.tier].label}</Text>
+              <View style={[styles.tierBadge, { backgroundColor: colors.tintSoft }]}>
+                <Text style={[styles.tierBadgeText, { color: colors.tint }]}>{TIER_INFO[lastScan.tier].label}</Text>
               </View>
             )}
           </Card>
@@ -353,9 +352,9 @@ export default function ConseilsScreen() {
             })}
           >
             <ThemedText style={styles.detailButtonText}>
-              Voir l'analyse détaillée
+              Voir l’analyse détaillée
             </ThemedText>
-            <IconSymbol name="chevron.right" size={16} color="#3B82F6" />
+            <IconSymbol name="chevron.right" size={16} color="#FF5A3C" />
           </Pressable>
         )}
 
@@ -448,8 +447,9 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
   },
   scoreValue: {
-    fontSize: 48,
-    fontWeight: '700',
+    fontSize: 40,
+    fontWeight: '600',
+    letterSpacing: -1.4,
   },
   scoreMax: {
     fontSize: 20,
@@ -459,13 +459,12 @@ const styles = StyleSheet.create({
   tierBadge: {
     paddingHorizontal: 16,
     paddingVertical: 6,
-    borderRadius: 20,
-    marginTop: 12,
+    borderRadius: 999,
+    marginTop: 16,
   },
   tierBadgeText: {
-    color: '#fff',
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   card: {
     marginBottom: Layout.sectionGap,
@@ -503,13 +502,13 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   greenIcon: {
-    color: '#22c55e',
+    color: '#34C759',
     fontSize: 16,
     fontWeight: '700',
     width: 20,
   },
   redIcon: {
-    color: '#ef4444',
+    color: '#FF3B30',
     fontSize: 16,
     fontWeight: '700',
     width: 20,
@@ -529,7 +528,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#FF5A3C',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -578,7 +577,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   lockBadge: {
-    backgroundColor: 'rgba(59, 130, 246, 0.2)',
+    backgroundColor: 'rgba(255, 90, 60, 0.2)',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 12,
@@ -587,7 +586,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   problemsBadge: {
-    backgroundColor: '#ef4444',
+    backgroundColor: '#FF3B30',
     alignSelf: 'flex-start',
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -617,7 +616,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(59, 130, 246, 0.15)',
+    backgroundColor: 'rgba(255, 90, 60, 0.15)',
     paddingVertical: 14,
     paddingHorizontal: 20,
     borderRadius: 12,
@@ -625,7 +624,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   detailButtonText: {
-    color: '#3B82F6',
+    color: '#FF5A3C',
     fontSize: 15,
     fontWeight: '600',
   },

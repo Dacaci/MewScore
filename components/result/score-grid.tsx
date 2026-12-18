@@ -1,11 +1,16 @@
 import React from 'react';
-import { View, StyleSheet, Pressable, Text } from 'react-native';
+import { View, StyleSheet, Pressable, Platform } from 'react-native';
+import { BlurView } from 'expo-blur';
+import { Text } from '@/components/ui/text';
 
 import { CircularProgress } from '@/components/ui/circular-progress';
 import { Card } from '@/components/ui/card';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { ThemedText } from '@/components/themed-text';
 import { DetailedScores } from '@/types/firebase';
 import { SCORE_LABELS } from '@/services/score-mapping-service';
+import { Colors } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 
 interface ScoreGridProps {
   scores: DetailedScores;
@@ -26,6 +31,9 @@ const GRID_ORDER: (keyof DetailedScores)[] = [
 ];
 
 export function ScoreGrid({ scores, locked = false, onUnlockPress }: ScoreGridProps) {
+  const colorScheme = useColorScheme();
+  const colors = Colors[colorScheme ?? 'light'];
+
   const content = (
     <View style={styles.grid}>
       {GRID_ORDER.map((key) => (
@@ -35,30 +43,36 @@ export function ScoreGrid({ scores, locked = false, onUnlockPress }: ScoreGridPr
             size={60}
             strokeWidth={5}
             label={SCORE_LABELS[key].label}
-            locked={locked}
+            animated={!locked}
           />
         </View>
       ))}
     </View>
   );
 
-  const titleBlock = <ThemedText style={styles.title}>Scores détaillés</ThemedText>;
-
   if (locked) {
+    // Les vrais resultats sont la, mais floutes : on voit qu'ils existent sans pouvoir les lire.
     return (
       <Card style={styles.container}>
         <View style={styles.header}>
-          {titleBlock}
-          <View style={styles.lockBadge}>
-            <Text style={styles.lockIcon}>🔒</Text>
-          </View>
+          <ThemedText style={styles.title}>Détail par zone</ThemedText>
+          <IconSymbol name="lock.fill" size={14} color={colors.textSecondary} />
         </View>
-        <Pressable onPress={onUnlockPress}>
-          {content}
-          <View style={styles.unlockOverlay}>
-            <ThemedText style={styles.unlockText}>
-              Débloquer avec Premium
-            </ThemedText>
+        <Pressable onPress={onUnlockPress} accessibilityRole="button" accessibilityLabel="Débloquer le détail par zone">
+          <View style={styles.lockedArea}>
+            {content}
+            <BlurView
+              intensity={Platform.OS === 'android' ? 22 : 28}
+              tint={colorScheme === 'dark' ? 'dark' : 'light'}
+              experimentalBlurMethod="dimezisBlurView"
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={[StyleSheet.absoluteFill, styles.unlockCenter]}>
+              <View style={[styles.unlockPill, { backgroundColor: colors.card }]}>
+                <IconSymbol name="lock.fill" size={13} color={colors.tint} />
+                <Text style={[styles.unlockText, { color: colors.text }]}>9 zones analysées</Text>
+              </View>
+            </View>
           </View>
         </Pressable>
       </Card>
@@ -67,7 +81,7 @@ export function ScoreGrid({ scores, locked = false, onUnlockPress }: ScoreGridPr
 
   return (
     <Card style={styles.container}>
-      {titleBlock}
+      <ThemedText style={[styles.title, styles.titleSpacing]}>Détail par zone</ThemedText>
       {content}
     </Card>
   );
@@ -75,52 +89,56 @@ export function ScoreGrid({ scores, locked = false, onUnlockPress }: ScoreGridPr
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 16,
+    marginBottom: 12,
     padding: 16,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
-  },
-  title: {
-    fontSize: 16,
-    fontWeight: '600',
     marginBottom: 16,
   },
-  lockBadge: {
-    backgroundColor: 'rgba(59, 130, 246, 0.2)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
+  title: {
+    fontSize: 17,
+    fontWeight: '600',
+    letterSpacing: -0.3,
   },
-  lockIcon: {
-    fontSize: 14,
+  titleSpacing: {
+    marginBottom: 16,
   },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    gap: 16,
+    rowGap: 16,
   },
   gridItem: {
     width: '30%',
     alignItems: 'center',
   },
-  unlockOverlay: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    paddingVertical: 12,
+  lockedArea: {
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  unlockCenter: {
     alignItems: 'center',
-    borderRadius: 8,
+    justifyContent: 'center',
+  },
+  unlockPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
   unlockText: {
-    color: '#3B82F6',
-    fontWeight: '600',
     fontSize: 14,
+    fontWeight: '600',
   },
 });
