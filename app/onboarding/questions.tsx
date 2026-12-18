@@ -1,13 +1,16 @@
-import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
-import { IconSymbol } from '@/components/ui/icon-symbol';
+import { Button } from '@/components/ui/button';
+import { Halo } from '@/components/ui/halo';
+import { IconSymbol, type IconSymbolName } from '@/components/ui/icon-symbol';
 import { Text } from '@/components/ui/text';
 import { Colors } from '@/constants/theme';
+import { CONCERNS, CONCERN_LABELS, GOAL_LABELS } from '@/constants/onboarding';
 import { useAuth } from '@/contexts/auth-context';
-import { useOnboarding, type Gender, type Goal } from '@/contexts/onboarding-context';
+import { useOnboarding, type Concern, type Gender, type Goal } from '@/contexts/onboarding-context';
 import { authErrorMessage } from '@/services/auth-service';
 
 type Option<T> = { value: T; label: string; hint?: string };
@@ -26,63 +29,82 @@ const AGES: Option<number>[] = [
 ];
 
 const GOALS: Option<Exclude<Goal, null>>[] = [
-  { value: 'connaitre', label: 'Connaître ma note', hint: 'Savoir où j’en suis, objectivement' },
-  { value: 'peau', label: 'Avoir une plus belle peau', hint: 'Teint, éclat, imperfections' },
-  { value: 'visage', label: 'Mettre mon visage en valeur', hint: 'Mâchoire, regard, sourcils, coiffure' },
-  { value: 'confiance', label: 'Prendre confiance en moi', hint: 'Me sentir bien sur les photos' },
+  { value: 'connaitre', label: GOAL_LABELS.connaitre, hint: 'Savoir où j’en suis, objectivement' },
+  { value: 'peau', label: GOAL_LABELS.peau, hint: 'Teint, éclat, imperfections' },
+  { value: 'visage', label: GOAL_LABELS.visage, hint: 'Mâchoire, regard, sourcils, coiffure' },
+  { value: 'confiance', label: GOAL_LABELS.confiance, hint: 'Me sentir bien sur les photos' },
 ];
 
-const STEPS = [
-  { title: 'Tu es…', subtitle: 'Pour comparer ton visage aux bons repères.' },
-  { title: 'Quel âge as-tu ?', subtitle: 'La peau et les traits évoluent avec l’âge.' },
-  { title: 'Ton objectif ?', subtitle: 'Ton plan sera construit autour.' },
-] as const;
+/** Les affirmations de l'ancien onboarding, conservees telles quelles (accents corriges). */
+const FACTS: { icon: IconSymbolName; text: string }[] = [
+  { icon: 'heart.slash', text: '40 % de matchs en moins sur les apps de rencontre' },
+  { icon: 'person.2.slash', text: 'Moins pris au sérieux dans les interactions sociales' },
+  { icon: 'briefcase', text: 'Moins de chances d’être embauché à compétences égales' },
+  { icon: 'face.smiling', text: 'Première impression moins favorable en 7 secondes' },
+  { icon: 'chart.line.downtrend.xyaxis', text: 'Confiance en soi impactée au quotidien' },
+];
+
+const STEP_GENDER = 0;
+const STEP_AGE = 1;
+const STEP_GOAL = 2;
+const STEP_FACTS = 3;
+const STEP_CONCERNS = 4;
+/** 5 etapes + le chargement : la barre de progression compte 6 ecrans. */
+const TOTAL_SCREENS = 6;
+
+const TITLES: Record<number, { title: string; subtitle: string }> = {
+  [STEP_GENDER]: { title: 'Tu es…', subtitle: 'Pour comparer ton visage aux bons repères.' },
+  [STEP_AGE]: { title: 'Quel âge as-tu ?', subtitle: 'La peau et les traits évoluent avec l’âge.' },
+  [STEP_GOAL]: { title: 'Ton objectif ?', subtitle: 'Ton plan sera construit autour.' },
+  [STEP_FACTS]: { title: 'Ce que ton apparence peut vraiment te coûter.', subtitle: '' },
+  [STEP_CONCERNS]: {
+    title: 'Qu’est-ce qui te gêne le plus ?',
+    subtitle: 'Choisis une ou plusieurs zones. L’analyse y portera une attention particulière.',
+  },
+};
+
+/** Duree d'affichage de chaque ligne du chargement personnalise. */
+const PREPARE_LINE_MS = 900;
 
 /**
- * 3 questions, une par ecran, qui avancent toutes seules au toucher.
- * A la derniere : compte invite cree en silence, puis scan immediat.
+ * Onboarding sans inscription :
+ * genre → age → objectif → affirmations → zones qui genent → chargement personnalise → scan.
+ * Le compte invite est cree en silence pendant le chargement.
  */
 export default function OnboardingQuestions() {
   const router = useRouter();
   const colors = Colors.light;
-  const { data, setGender, setAge, setGoal } = useOnboarding();
+  const { data, setGender, setAge, setGoal, setConcerns } = useOnboarding();
   const { startAsGuest } = useAuth();
-  const [step, setStep] = useState(0);
-  const [isStarting, setIsStarting] = useState(false);
+  const [step, setStep] = useState(STEP_GENDER);
+  const [isPreparing, setIsPreparing] = useState(false);
 
   const goBack = () => {
-    if (isStarting) return;
+    if (isPreparing) return;
     if (step > 0) setStep(step - 1);
     else router.back();
   };
 
-  const start = async (goal: Exclude<Goal, null>) => {
-    setIsStarting(true);
-    try {
-      await startAsGuest({ gender: data.gender, age: data.age, goal });
-      router.replace('/scanner');
-    } catch (error) {
-      setIsStarting(false);
-      Alert.alert('Impossible de démarrer', authErrorMessage(error));
-    }
-  };
-
-  const options: Option<string | number>[] = step === 0 ? GENDERS : step === 1 ? AGES : GOALS;
-  const selectedValue = step === 0 ? data.gender : step === 1 ? data.age : data.goal;
-
   const onSelect = (value: string | number) => {
-    if (isStarting) return;
-    if (step === 0) {
+    if (step === STEP_GENDER) {
       setGender(value as Exclude<Gender, null>);
-      setStep(1);
-    } else if (step === 1) {
+      setStep(STEP_AGE);
+    } else if (step === STEP_AGE) {
       setAge(value as number);
-      setStep(2);
-    } else {
+      setStep(STEP_GOAL);
+    } else if (step === STEP_GOAL) {
       setGoal(value as Exclude<Goal, null>);
-      void start(value as Exclude<Goal, null>);
+      setStep(STEP_FACTS);
     }
   };
+
+  const toggleConcern = (value: Concern) => {
+    setConcerns(data.concerns.includes(value) ? data.concerns.filter((c) => c !== value) : [...data.concerns, value]);
+  };
+
+  const options: Option<string | number>[] = step === STEP_GENDER ? GENDERS : step === STEP_AGE ? AGES : GOALS;
+  const selectedValue = step === STEP_GENDER ? data.gender : step === STEP_AGE ? data.age : data.goal;
+  const progress = isPreparing ? 1 : (step + 1) / TOTAL_SCREENS;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -91,34 +113,108 @@ export default function OnboardingQuestions() {
       <View style={styles.header}>
         <Pressable
           onPress={goBack}
-          style={[styles.backButton, { backgroundColor: colors.card }]}
+          disabled={isPreparing}
+          style={[styles.backButton, { backgroundColor: colors.card, opacity: isPreparing ? 0 : 1 }]}
           accessibilityLabel="Retour"
           hitSlop={8}
         >
           <IconSymbol name="chevron.left" size={20} color={colors.text} />
         </Pressable>
         <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
-          <View
-            style={[styles.progressFill, { backgroundColor: colors.tint, width: `${((step + 1) / STEPS.length) * 100}%` }]}
-          />
+          <View style={[styles.progressFill, { backgroundColor: colors.tint, width: `${progress * 100}%` }]} />
         </View>
-        <Text style={[styles.stepCount, { color: colors.textSecondary }]}>
-          {step + 1}/{STEPS.length}
-        </Text>
       </View>
 
-      {isStarting ? (
-        <View style={styles.starting}>
-          <ActivityIndicator size="large" color={colors.tint} />
-          <Text style={[styles.startingTitle, { color: colors.text }]}>On prépare ton scan…</Text>
-          <Text style={[styles.startingText, { color: colors.textSecondary }]}>
-            Mets-toi face à la lumière, visage dégagé.
-          </Text>
+      {isPreparing ? (
+        <Preparing
+          lines={[
+            `Profil : ${data.gender === 'femme' ? 'Femme' : 'Homme'} · ${AGES.find((a) => a.value === data.age)?.label ?? ''}`,
+            `Objectif : ${GOAL_LABELS[data.goal ?? 'connaitre']}`,
+            `Zones prioritaires : ${data.concerns.map((c) => CONCERN_LABELS[c]).join(', ')}`,
+            'Calibrage de l’analyse sur 9 zones',
+          ]}
+          start={() => startAsGuest({ gender: data.gender, age: data.age, goal: data.goal, concerns: data.concerns })}
+          onReady={() => router.replace('/scanner')}
+          onError={(error) => {
+            setIsPreparing(false);
+            Alert.alert('Impossible de démarrer', authErrorMessage(error));
+          }}
+        />
+      ) : step === STEP_FACTS ? (
+        <View style={styles.content}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+            <Text style={[styles.title, { color: colors.text }]}>{TITLES[STEP_FACTS].title}</Text>
+            <View style={styles.options}>
+              {FACTS.map((fact) => (
+                <View key={fact.text} style={[styles.fact, { backgroundColor: colors.card }]}>
+                  <View style={[styles.factIcon, { backgroundColor: colors.tintSoft }]}>
+                    <IconSymbol name={fact.icon} size={18} color={colors.tint} />
+                  </View>
+                  <Text style={[styles.factText, { color: colors.text }]}>{fact.text}</Text>
+                  <IconSymbol name="exclamationmark.triangle.fill" size={16} color={colors.tint} />
+                </View>
+              ))}
+            </View>
+            <Text style={[styles.factNote, { color: colors.textSecondary }]}>
+              La bonne nouvelle : la plupart de ces points se travaillent.
+            </Text>
+          </ScrollView>
+          <Button title="Continuer" onPress={() => setStep(STEP_CONCERNS)} />
+        </View>
+      ) : step === STEP_CONCERNS ? (
+        <View style={styles.content}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+            <Text style={[styles.title, { color: colors.text }]}>{TITLES[STEP_CONCERNS].title}</Text>
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{TITLES[STEP_CONCERNS].subtitle}</Text>
+            <View style={styles.options}>
+              {CONCERNS.map((concern) => {
+                const isSelected = data.concerns.includes(concern.value);
+                return (
+                  <Pressable
+                    key={concern.value}
+                    onPress={() => toggleConcern(concern.value)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: isSelected }}
+                    style={({ pressed }) => [
+                      styles.option,
+                      {
+                        backgroundColor: colors.card,
+                        borderColor: isSelected ? colors.tint : 'transparent',
+                        opacity: pressed ? 0.7 : 1,
+                      },
+                    ]}
+                  >
+                    <View style={styles.optionText}>
+                      <Text style={[styles.optionLabel, { color: colors.text }]}>{concern.label}</Text>
+                      <Text style={[styles.optionHint, { color: colors.textSecondary }]}>{concern.hint}</Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.checkbox,
+                        isSelected
+                          ? { backgroundColor: colors.tint, borderColor: colors.tint }
+                          : { borderColor: colors.border },
+                      ]}
+                    >
+                      {isSelected && <IconSymbol name="checkmark" size={14} color="#FFFFFF" />}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </ScrollView>
+          <Button
+            title="Lancer mon analyse"
+            variant="accent"
+            disabled={data.concerns.length === 0}
+            style={data.concerns.length === 0 ? styles.buttonDisabled : undefined}
+            onPress={() => setIsPreparing(true)}
+          />
         </View>
       ) : (
         <View style={styles.content}>
-          <Text style={[styles.title, { color: colors.text }]}>{STEPS[step].title}</Text>
-          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{STEPS[step].subtitle}</Text>
+          <Text style={[styles.title, { color: colors.text }]}>{TITLES[step].title}</Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{TITLES[step].subtitle}</Text>
 
           <View style={styles.options}>
             {options.map((option) => {
@@ -155,6 +251,96 @@ export default function OnboardingQuestions() {
   );
 }
 
+/**
+ * Chargement personnalise : chaque reponse est rappelee puis cochee, le Halo se remplit.
+ * Le compte invite est cree pendant ce temps ; on passe au scan quand les deux sont finis.
+ */
+function Preparing({
+  lines,
+  start,
+  onReady,
+  onError,
+}: {
+  lines: string[];
+  start: () => Promise<void>;
+  onReady: () => void;
+  onError: (error: unknown) => void;
+}) {
+  const colors = Colors.light;
+  const [done, setDone] = useState(0);
+  // Les callbacks changent a chaque rendu du parent : on garde la derniere version sans relancer l'effet.
+  const callbacks = useRef({ start, onReady, onError });
+  callbacks.current = { start, onReady, onError };
+  const lineCount = lines.length;
+
+  useEffect(() => {
+    let cancelled = false;
+    const timers = Array.from({ length: lineCount }, (_, i) =>
+      setTimeout(() => setDone(i + 1), PREPARE_LINE_MS * (i + 1)),
+    );
+    const minDelay = new Promise((resolve) => setTimeout(resolve, PREPARE_LINE_MS * lineCount + 600));
+    Promise.all([callbacks.current.start(), minDelay])
+      .then(() => {
+        if (!cancelled) callbacks.current.onReady();
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        timers.forEach(clearTimeout);
+        callbacks.current.onError(error);
+      });
+    return () => {
+      cancelled = true;
+      timers.forEach(clearTimeout);
+    };
+  }, [lineCount]);
+
+  const isDone = done >= lineCount;
+
+  return (
+    <View style={styles.preparing}>
+      <Halo value={done} max={lineCount} size={140} delay={0}>
+        {isDone ? (
+          <IconSymbol name="checkmark" size={44} color={colors.tint} />
+        ) : (
+          <Text style={[styles.preparingPercent, { color: colors.text }]}>
+            {Math.round((done / lineCount) * 100)} %
+          </Text>
+        )}
+      </Halo>
+      <Text style={[styles.preparingTitle, { color: colors.text }]}>
+        {isDone ? 'Ton analyse est prête.' : 'On prépare ton analyse…'}
+      </Text>
+      <View style={[styles.preparingList, { backgroundColor: colors.card }]}>
+        {lines.map((line, i) => {
+          const checked = i < done;
+          return (
+            <View key={line} style={styles.preparingRow}>
+              <View
+                style={[
+                  styles.checkbox,
+                  styles.preparingCheck,
+                  checked ? { backgroundColor: colors.tint, borderColor: colors.tint } : { borderColor: colors.border },
+                ]}
+              >
+                {checked && <IconSymbol name="checkmark" size={12} color="#FFFFFF" />}
+              </View>
+              <Text
+                style={[styles.preparingLine, { color: checked ? colors.text : colors.textSecondary }]}
+                numberOfLines={2}
+              >
+                {line}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+      <Text style={[styles.preparingHint, { color: colors.textSecondary }]}>
+        Mets-toi face à la lumière, visage dégagé.
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -185,14 +371,11 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 2,
   },
-  stepCount: {
-    fontSize: 13,
-    fontWeight: '600',
-    minWidth: 28,
-    textAlign: 'right',
-  },
   content: {
     flex: 1,
+  },
+  scroll: {
+    paddingBottom: 20,
   },
   title: {
     fontSize: 32,
@@ -231,21 +414,86 @@ const styles = StyleSheet.create({
     marginTop: 2,
     fontSize: 14,
   },
-  starting: {
-    flex: 1,
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
-    paddingBottom: 80,
   },
-  startingTitle: {
-    marginTop: 8,
-    fontSize: 22,
-    fontWeight: '600',
-    letterSpacing: -0.5,
+  buttonDisabled: {
+    opacity: 0.4,
   },
-  startingText: {
+  fact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderRadius: 16,
+  },
+  factIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  factText: {
+    flex: 1,
     fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '500',
+  },
+  factNote: {
+    marginTop: 20,
+    fontSize: 15,
+    lineHeight: 21,
+    textAlign: 'center',
+  },
+  preparing: {
+    flex: 1,
+    alignItems: 'center',
+    paddingTop: 12,
+  },
+  preparingPercent: {
+    fontSize: 28,
+    fontWeight: '700',
+    letterSpacing: -0.8,
+  },
+  preparingTitle: {
+    marginTop: 24,
+    fontSize: 24,
+    fontWeight: '700',
+    letterSpacing: -0.6,
+  },
+  preparingList: {
+    alignSelf: 'stretch',
+    marginTop: 24,
+    borderRadius: 18,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+  },
+  preparingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+  },
+  preparingCheck: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+  },
+  preparingLine: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  preparingHint: {
+    marginTop: 20,
+    fontSize: 14,
     textAlign: 'center',
   },
 });

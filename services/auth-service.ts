@@ -12,7 +12,7 @@ import {
 } from 'firebase/auth';
 import { doc, setDoc, getDoc, Timestamp, collection, query, where, getDocs, updateDoc, runTransaction } from 'firebase/firestore';
 import { auth, db } from '@/config/firebase';
-import { User, UserGender, UserGoal } from '@/types/firebase';
+import { User, UserConcern, UserGender, UserGoal } from '@/types/firebase';
 
 const DEFAULT_SCANS_REMAINING = 3;
 /** Scans offerts a un invite : le scan de l'onboarding, qui revele sa note. */
@@ -22,6 +22,7 @@ export interface OnboardingData {
   gender?: UserGender | null;
   age?: number | null;
   goal?: UserGoal | null;
+  concerns?: UserConcern[];
 }
 
 /**
@@ -48,6 +49,7 @@ export async function signInAsGuest(onboardingData?: OnboardingData): Promise<Fi
     if (onboardingData?.gender) userData.gender = onboardingData.gender;
     if (onboardingData?.age) userData.age = onboardingData.age;
     if (onboardingData?.goal) userData.goal = onboardingData.goal;
+    if (onboardingData?.concerns?.length) userData.concerns = onboardingData.concerns;
     await setDoc(userRef, userData);
   }
   return firebaseUser;

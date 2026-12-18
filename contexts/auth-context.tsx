@@ -94,7 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           ? { user: null, userId: null, isLoading: false, isAuthenticated: false }
           : {
               user: isPreviewGuest()
-                ? { ...PREVIEW_USER, email: '', isGuest: true, scansRemaining: 0, currentStreak: 1 }
+                ? { ...PREVIEW_USER, email: '', isGuest: true, scansRemaining: 0, currentStreak: 1, goal: 'peau', concerns: ['peau', 'regard'] }
                 : PREVIEW_USER,
               userId: 'design-preview',
               isLoading: false,
@@ -166,6 +166,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           gender: onboardingData?.gender ?? undefined,
           age: onboardingData?.age ?? undefined,
           goal: onboardingData?.goal ?? undefined,
+          concerns: onboardingData?.concerns,
         },
         userId: 'design-preview',
         isLoading: false,

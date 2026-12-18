@@ -5,6 +5,9 @@ export type UserGender = 'homme' | 'femme';
 /** Objectif choisi a l'onboarding. */
 export type UserGoal = 'connaitre' | 'peau' | 'visage' | 'confiance';
 
+/** Zones qui genent la personne, choisies a l'onboarding. */
+export type UserConcern = 'peau' | 'machoire' | 'regard' | 'cheveux' | 'symetrie' | 'levres';
+
 export interface User {
   email: string;
   createdAt: Timestamp;
@@ -14,6 +17,7 @@ export interface User {
   gender?: UserGender;
   age?: number;
   goal?: UserGoal;
+  concerns?: UserConcern[];
   /** Compte invite (connexion anonyme, sans email). Passe a false quand le compte est sauvegarde. */
   isGuest?: boolean;
   // Streak & Analytics

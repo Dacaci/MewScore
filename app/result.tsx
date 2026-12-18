@@ -23,6 +23,7 @@ import { TIER_INFO } from '@/types/firebase';
 import { Halo } from '@/components/ui/halo';
 import { formatScore } from '@/utils/format';
 import { DESIGN_PREVIEW } from '@/config/design-preview';
+import { GOAL_LABELS, matchConcerns } from '@/constants/onboarding';
 
 const LOADING_MESSAGES = [
   'Analyse de la symétrie faciale...',
@@ -225,6 +226,8 @@ export default function ResultScreen() {
   const tierInfo = result ? TIER_INFO[result.tier] : null;
   const isDetailed = wasDetailedScan.current;
   const weaknessCount = displayWeaknesses.length;
+  /** Les zones choisies a l'onboarding, rapprochees des vrais points detectes. */
+  const concernMatch = user?.concerns?.length ? matchConcerns(displayWeaknesses, user.concerns) : null;
 
   // Fonction pour generer le texte de percentile personnalise
   const getPercentileValue = () => {
@@ -303,6 +306,39 @@ export default function ResultScreen() {
                 {weaknessCount} {weaknessCount > 1 ? 'points à améliorer détectés' : 'point à améliorer détecté'}
               </Text>
             </View>
+          )}
+
+          {concernMatch && (
+            <Pressable onPress={openPaywall} accessibilityRole="button">
+              <Card style={styles.potentialCard}>
+                <Text style={[styles.potentialTitle, { color: colors.text }]}>
+                  {concernMatch.count === 0
+                    ? 'Les zones qui te gênent'
+                    : concernMatch.count === weaknessCount
+                      ? `${weaknessCount > 1 ? 'Tous concernent' : 'Il concerne'} les zones qui te gênent`
+                      : `Dont ${concernMatch.count} sur les zones qui te gênent`}
+                </Text>
+                <View style={styles.zoneChips}>
+                  {concernMatch.zones.map((zone) => (
+                    <View
+                      key={zone.value}
+                      style={[styles.zoneChip, { backgroundColor: zone.hit ? colors.tintSoft : colors.background }]}
+                    >
+                      {zone.hit && <View style={[styles.zoneDot, { backgroundColor: colors.tint }]} />}
+                      <Text style={[styles.zoneChipText, { color: zone.hit ? colors.tint : colors.textSecondary }]}>
+                        {zone.label.charAt(0).toUpperCase() + zone.label.slice(1)}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+                <Text style={[styles.potentialNote, styles.zoneNote, { color: colors.textSecondary }]}>
+                  {concernMatch.count > 0
+                    ? 'Le détail de chaque point et comment le corriger sont dans tes résultats complets.'
+                    : 'Rien de marqué sur ces zones. Le détail complet est dans tes résultats.'}
+                  {user?.goal ? ` Objectif : ${GOAL_LABELS[user.goal].toLowerCase()}.` : ''}
+                </Text>
+              </Card>
+            </Pressable>
           )}
 
           {potentialScore && (
@@ -597,6 +633,32 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     letterSpacing: -0.2,
+  },
+  zoneChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 14,
+  },
+  zoneChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  zoneDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  zoneNote: {
+    textAlign: 'left',
+  },
+  zoneChipText: {
+    fontSize: 14,
+    fontWeight: '600',
   },
   potentialCard: {
     marginBottom: 12,
