@@ -59,7 +59,7 @@ const TITLES: Record<number, { title: string; subtitle: string }> = {
   [STEP_FACTS]: { title: 'Ce que ton apparence peut vraiment te coûter.', subtitle: '' },
   [STEP_CONCERNS]: {
     title: 'Qu’est-ce qui te gêne le plus ?',
-    subtitle: 'Choisis une ou plusieurs zones. L’analyse y portera une attention particulière.',
+    subtitle: 'Choisis une ou plusieurs zones.',
   },
 };
 
