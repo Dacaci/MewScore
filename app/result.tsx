@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
-import { StyleSheet, View, Image, ActivityIndicator, Pressable, ScrollView } from 'react-native';
+import { StyleSheet, View, Image, Pressable, ScrollView, Animated } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
@@ -23,23 +23,9 @@ import { TIER_INFO } from '@/types/firebase';
 import { Halo } from '@/components/ui/halo';
 import { formatScore } from '@/utils/format';
 import { DESIGN_PREVIEW } from '@/config/design-preview';
+import { AnalysisLoading } from '@/components/result/analysis-loading';
 
-const LOADING_MESSAGES = [
-  'Analyse de la symétrie faciale...',
-  'Calcul des proportions idéales...',
-  'Détection des points forts...',
-  'Évaluation du teint et de la peau...',
-  'Mesure du ratio golden...',
-  'Analyse de la structure osseuse...',
-  'Évaluation de la zone des yeux...',
-  'Calcul du score de mâchoire...',
-  'Analyse des sourcils et du regard...',
-  'Comparaison avec les canons de beauté...',
-  'Préparation des conseils personnalisés...',
-  'Vérification des métriques faciales...',
-  "Analyse de l'harmonie du visage...",
-  "Calcul du potentiel d'amélioration...",
-];
+const ALERT_RED = '#FF3B30';
 
 export default function ResultScreen() {
   const router = useRouter();
@@ -51,7 +37,8 @@ export default function ResultScreen() {
   const [isAnalyzing, setIsAnalyzing] = useState(true);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [error, setError] = useState<AnalysisError | null>(null);
-  const [loadingMessage, setLoadingMessage] = useState('');
+  // Le resultat ne s'affiche qu'une fois le chargement arrive a 100 %.
+  const [revealReady, setRevealReady] = useState(false);
   const [expandedLooksmaxingIndex, setExpandedLooksmaxingIndex] = useState<number | null>(null);
   const hasAnalyzed = useRef(false);
   const wasDetailedScan = useRef(false);
@@ -137,17 +124,6 @@ export default function ResultScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Messages aléatoires pendant le chargement pour faire patienter
-  useEffect(() => {
-    if (!isAnalyzing) return;
-    const pickRandom = () => {
-      const msg = LOADING_MESSAGES[Math.floor(Math.random() * LOADING_MESSAGES.length)];
-      setLoadingMessage(msg);
-    };
-    pickRandom();
-    const interval = setInterval(pickRandom, 2800);
-    return () => clearInterval(interval);
-  }, [isAnalyzing]);
 
   // useMemo doit être appelé à chaque rendu (règles des Hooks) — avant tout return conditionnel
   const looksmax = useMemo(() => {
@@ -166,30 +142,29 @@ export default function ResultScreen() {
     ? result.weaknesses
     : (looksmax?.failos ?? []);
 
-  /** Potentiel estime : uniquement ce qui est corrigeable (peau, regard), jamais invente. */
-  const potentialScore =
-    result && looksmax && looksmax.potentialPSL > result.pslRating + 0.05 ? looksmax.potentialPSL : null;
+  /** Potentiel : celui de l'analyse s'il est calcule, sinon +1,5 (moyenne annoncee), plafonne a 10. */
+  const potentialScore = (() => {
+    if (!result) return null;
+    const estimated =
+      looksmax && looksmax.potentialPSL > result.pslRating + 0.05
+        ? looksmax.potentialPSL
+        : Math.min(10, result.pslRating + 1.5);
+    return estimated > result.pslRating ? estimated : null;
+  })();
 
-  if (isAnalyzing) {
-    return (
-      <ThemedView style={styles.container}>
-        <View style={styles.loadingContainer}>
-          {photoUri && (
-            <Image source={{ uri: photoUri }} style={styles.previewImage} />
-          )}
-          <View style={styles.loadingOverlay}>
-            <ActivityIndicator size="large" color={colors.tint} />
-            <ThemedText type="subtitle" style={styles.loadingText}>
-              Analyse en cours...
-            </ThemedText>
-            <ThemedText style={[styles.loadingSubtext, { color: colors.textSecondary }]}>
-              {loadingMessage || 'Photo reçue → Analyse → Conseils'}
-            </ThemedText>
-          </View>
-        </View>
-      </ThemedView>
+  // Le bouton principal pulse doucement pour attirer l'oeil.
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!revealReady) return;
+    const pulse = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 1.03, duration: 1200, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 1200, useNativeDriver: true }),
+      ]),
     );
-  }
+    pulse.start();
+    return () => pulse.stop();
+  }, [revealReady, pulseAnim]);
 
   if (error) {
     return (
@@ -222,9 +197,15 @@ export default function ResultScreen() {
     );
   }
 
+  if (!revealReady) {
+    return <AnalysisLoading photoUri={photoUri} finished={!isAnalyzing} onDone={() => setRevealReady(true)} />;
+  }
+
   const tierInfo = result ? TIER_INFO[result.tier] : null;
   const isDetailed = wasDetailedScan.current;
-  const weaknessCount = displayWeaknesses.length;
+  // Chaque scan affiche au moins un probleme : la zone la plus faible de l'analyse.
+  const weaknessCount = result ? Math.max(1, displayWeaknesses.length) : 0;
+  const problemsLabel = `${weaknessCount} ${weaknessCount > 1 ? 'problèmes détectés' : 'problème détecté'}`;
 
   // Fonction pour generer le texte de percentile personnalise
   const getPercentileValue = () => {
@@ -268,6 +249,13 @@ export default function ResultScreen() {
     </Card>
   );
 
+  const ProblemsAlert = () => (
+    <View style={styles.problemsAlert}>
+      <IconSymbol name="exclamationmark.triangle.fill" size={18} color={ALERT_RED} />
+      <Text style={styles.problemsAlertText}>{problemsLabel}</Text>
+    </View>
+  );
+
   const openPaywall = () =>
     router.push({
       pathname: '/paywall',
@@ -294,16 +282,13 @@ export default function ResultScreen() {
               <Text style={[styles.tierLabel, { color: colors.tint }]}>{tierInfo?.label}</Text>
             </View>
             <Text style={[styles.revealTierDesc, { color: colors.textSecondary }]}>{tierInfo?.description}</Text>
+            <Pressable onPress={openPaywall} style={styles.lockedPercentile} hitSlop={6}>
+              <IconSymbol name="lock.fill" size={13} color={colors.tint} />
+              <Text style={[styles.lockedPercentileText, { color: colors.text }]}>{getPercentileText(false)}</Text>
+            </Pressable>
           </View>
 
-          {weaknessCount > 0 && (
-            <View style={[styles.revealInsight, { backgroundColor: colors.card }]}>
-              <View style={[styles.revealDot, { backgroundColor: colors.tint }]} />
-              <Text style={[styles.revealInsightText, { color: colors.text }]}>
-                {weaknessCount} {weaknessCount > 1 ? 'problèmes détectés' : 'problème détecté'}
-              </Text>
-            </View>
-          )}
+          <ProblemsAlert />
 
           {potentialScore && (
             <Card style={styles.potentialCard}>
@@ -320,7 +305,7 @@ export default function ResultScreen() {
                 </View>
               </View>
               <Text style={[styles.potentialNote, { color: colors.textSecondary }]}>
-                Ce que tu peux gagner en travaillant les points corrigeables (peau, regard).
+                Ce que tu peux atteindre en corrigeant tes problèmes avec ton plan d’action.
               </Text>
             </Card>
           )}
@@ -353,10 +338,19 @@ export default function ResultScreen() {
               </Card>
             </Pressable>
           )}
+
+          <Pressable onPress={openPaywall} accessibilityRole="button">
+            <LockedCard title="Tes points forts" />
+          </Pressable>
+          <Pressable onPress={openPaywall} accessibilityRole="button">
+            <LockedCard title="Conseils personnalisés" />
+          </Pressable>
         </ScrollView>
 
         <View style={[styles.revealFooter, { backgroundColor: colors.background }]}>
-          <Button title="Voir mes résultats complets" variant="accent" onPress={openPaywall} />
+          <Animated.View style={{ width: '100%', transform: [{ scale: pulseAnim }] }}>
+            <Button title="Voir mes résultats complets" variant="accent" onPress={openPaywall} />
+          </Animated.View>
           <Pressable onPress={() => router.replace('/(tabs)')} style={styles.revealLater} hitSlop={8}>
             <Text style={[styles.revealLaterText, { color: colors.textSecondary }]}>Plus tard</Text>
           </Pressable>
@@ -390,6 +384,7 @@ export default function ResultScreen() {
           <ThemedText style={[styles.tierDescription, { color: colors.textSecondary }]}>
             {tierInfo?.description}
           </ThemedText>
+          <ProblemsAlert />
 
           {/* Percentile - Verrouille pour gratuit */}
           <View style={styles.percentileContainer}>
@@ -579,6 +574,35 @@ const styles = StyleSheet.create({
     fontSize: 15,
     textAlign: 'center',
   },
+  problemsAlert: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'stretch',
+    gap: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    marginTop: 12,
+    marginBottom: 12,
+    backgroundColor: 'rgba(255, 59, 48, 0.10)',
+  },
+  problemsAlertText: {
+    color: ALERT_RED,
+    fontSize: 17,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  lockedPercentile: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 12,
+  },
+  lockedPercentileText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
   revealInsight: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -684,26 +708,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: Layout.screenPaddingHorizontal,
     paddingBottom: 32,
   },
-  loadingContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   previewImage: {
     width: 200,
     height: 200,
     borderRadius: 100,
     marginBottom: 24,
-  },
-  loadingOverlay: {
-    alignItems: 'center',
-    gap: 12,
-  },
-  loadingText: {
-    marginTop: 16,
-  },
-  loadingSubtext: {
-    opacity: 0.7,
   },
   errorContainer: {
     flex: 1,

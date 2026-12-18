@@ -22,6 +22,9 @@ import {
 
 type PurchaseType = 'subscription' | 'pack' | null;
 
+const ALERT_RED = '#FF3B30';
+const POTENTIAL_GREEN = '#34C759';
+
 export default function PaywallScreen() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -39,12 +42,16 @@ export default function PaywallScreen() {
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(30)).current;
   const scaleAnim = useRef(new Animated.Value(0.9)).current;
+  const pulseAnim = useRef(new Animated.Value(1)).current;
 
   const currentScore = params.score ? parseFloat(params.score) : null;
-  // Potentiel estime par l'analyse (points corrigeables) ; absent = on ne l'invente pas.
+  // Potentiel envoye par l'ecran resultat ; a defaut +1,5 comme avant, plafonne a 10.
   const parsedPotential = params.potential ? parseFloat(params.potential) : NaN;
-  const potentialScore =
-    currentScore && Number.isFinite(parsedPotential) && parsedPotential > currentScore ? parsedPotential : null;
+  const potentialScore = (() => {
+    if (!currentScore) return null;
+    const value = Number.isFinite(parsedPotential) ? parsedPotential : Math.min(10, currentScore + 1.5);
+    return value > currentScore ? value : null;
+  })();
   const weaknessCount = params.weaknesses ? parseInt(params.weaknesses, 10) : 0;
 
   useEffect(() => {
@@ -54,7 +61,17 @@ export default function PaywallScreen() {
       Animated.timing(slideAnim, { toValue: 0, duration: 600, useNativeDriver: true }),
       Animated.spring(scaleAnim, { toValue: 1, friction: 8, useNativeDriver: true }),
     ]).start();
-  }, [fadeAnim, slideAnim, scaleAnim]);
+
+    // Le bouton d'achat pulse doucement
+    const pulse = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 1.03, duration: 1200, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 1200, useNativeDriver: true }),
+      ]),
+    );
+    pulse.start();
+    return () => pulse.stop();
+  }, [fadeAnim, slideAnim, scaleAnim, pulseAnim]);
 
   useEffect(() => {
     let cancelled = false;
@@ -152,24 +169,34 @@ export default function PaywallScreen() {
           {/* Hero */}
           {currentScore ? (
             <View style={styles.heroSection}>
-              <Halo value={currentScore} max={10} size={132}>
-                <Text style={[styles.heroHaloValue, { color: colors.text }]}>{formatScore(currentScore)}</Text>
-              </Halo>
-              <ThemedText style={styles.heroTitle}>
+              <ThemedText style={[styles.heroTitle, styles.heroTitleTop]}>
                 {potentialScore ? t('paywall.scoreCanGoUp') : t('paywall.unlockPotential')}
               </ThemedText>
               {potentialScore ? (
-                <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>
-                  {t('paywall.potential')} :{' '}
-                  <Text style={[styles.heroPotential, { color: colors.tint }]}>{formatScore(potentialScore)}</Text>
-                </Text>
+                <View style={styles.heroScoreRow}>
+                  <View style={styles.heroScoreBlock}>
+                    <Halo value={currentScore} max={10} size={96} strokeWidth={7} color={colors.textSecondary}>
+                      <Text style={[styles.heroScoreValue, { color: colors.textSecondary }]}>{formatScore(currentScore)}</Text>
+                    </Halo>
+                    <Text style={[styles.heroScoreLabel, { color: colors.textSecondary }]}>{t('paywall.current')}</Text>
+                  </View>
+                  <View style={[styles.heroArrow, { backgroundColor: colors.tintSoft }]}>
+                    <IconSymbol name="arrow.right" size={20} color={colors.tint} />
+                  </View>
+                  <View style={styles.heroScoreBlock}>
+                    <Halo value={potentialScore} max={10} size={96} strokeWidth={7} color={POTENTIAL_GREEN} delay={500}>
+                      <Text style={[styles.heroScoreValue, { color: POTENTIAL_GREEN }]}>{formatScore(potentialScore)}</Text>
+                    </Halo>
+                    <Text style={[styles.heroScoreLabel, { color: POTENTIAL_GREEN }]}>{t('paywall.potential')}</Text>
+                  </View>
+                </View>
               ) : (
                 <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>{t('paywall.personalizedPlan')}</Text>
               )}
               {weaknessCount > 0 && (
-                <View style={[styles.heroInsight, { backgroundColor: colors.tintSoft }]}>
-                  <View style={[styles.heroDot, { backgroundColor: colors.tint }]} />
-                  <Text style={[styles.heroInsightText, { color: colors.text }]}>
+                <View style={styles.heroInsight}>
+                  <IconSymbol name="exclamationmark.triangle.fill" size={16} color={ALERT_RED} />
+                  <Text style={styles.heroInsightText}>
                     {t('paywall.weakPointsDetected', { count: weaknessCount })}
                   </Text>
                 </View>
@@ -263,6 +290,7 @@ export default function PaywallScreen() {
 
       {/* CTA fixe */}
       <View style={[styles.stickyActions, { backgroundColor: colors.background }]}>
+        <Animated.View style={{ width: '100%', transform: [{ scale: pulseAnim }] }}>
         <Pressable
           style={({ pressed }) => [
             styles.ctaButton,
@@ -280,6 +308,7 @@ export default function PaywallScreen() {
             </Text>
           )}
         </Pressable>
+        </Animated.View>
         <Text style={[styles.trustText, { color: colors.textSecondary }]}>
           {selected === 'subscription'
             ? `${t('paywall.securePayment')} · ${t('paywall.cancelAnytime')}`
@@ -342,14 +371,48 @@ const styles = StyleSheet.create({
   heroPotential: {
     fontWeight: '600',
   },
+  heroTitleTop: {
+    marginTop: 8,
+  },
+  heroScoreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 18,
+    marginTop: 20,
+  },
+  heroScoreBlock: {
+    alignItems: 'center',
+    gap: 8,
+  },
+  heroScoreValue: {
+    fontSize: 26,
+    fontWeight: '700',
+    letterSpacing: -0.8,
+  },
+  heroScoreLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  heroArrow: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 24,
+  },
   heroInsight: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'stretch',
     gap: 8,
-    marginTop: 16,
+    marginTop: 20,
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 59, 48, 0.10)',
   },
   heroDot: {
     width: 6,
@@ -357,8 +420,11 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   heroInsightText: {
-    fontSize: 14,
-    fontWeight: '500',
+    color: ALERT_RED,
+    fontSize: 15,
+    fontWeight: '700',
+    flexShrink: 1,
+    textAlign: 'center',
   },
   group: {
     borderRadius: 18,

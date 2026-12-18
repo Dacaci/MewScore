@@ -131,7 +131,9 @@ export default function OnboardingQuestions() {
             `Profil : ${data.gender === 'femme' ? 'Femme' : 'Homme'} · ${AGES.find((a) => a.value === data.age)?.label ?? ''}`,
             `Objectif : ${GOAL_LABELS[data.goal ?? 'connaitre']}`,
             `Zones prioritaires : ${data.concerns.map((c) => CONCERN_LABELS[c]).join(', ')}`,
-            'Calibrage de l’analyse sur 9 zones',
+            'Configuration de l’analyse',
+            'Chargement des algorithmes',
+            'Calibrage sur 9 zones du visage',
           ]}
           start={() => startAsGuest({ gender: data.gender, age: data.age, goal: data.goal, concerns: data.concerns })}
           onReady={() => router.replace('/scanner')}
@@ -268,6 +270,7 @@ function Preparing({
 }) {
   const colors = Colors.light;
   const [done, setDone] = useState(0);
+  const [percent, setPercent] = useState(0);
   // Les callbacks changent a chaque rendu du parent : on garde la derniere version sans relancer l'effet.
   const callbacks = useRef({ start, onReady, onError });
   callbacks.current = { start, onReady, onError };
@@ -275,6 +278,14 @@ function Preparing({
 
   useEffect(() => {
     let cancelled = false;
+    // Le pourcentage monte en continu de 0 a 100 sur toute la duree du chargement.
+    const startedAt = Date.now();
+    const totalMs = PREPARE_LINE_MS * lineCount;
+    const counter = setInterval(() => {
+      const value = Math.min(100, Math.round(((Date.now() - startedAt) / totalMs) * 100));
+      setPercent(value);
+      if (value >= 100) clearInterval(counter);
+    }, 50);
     const timers = Array.from({ length: lineCount }, (_, i) =>
       setTimeout(() => setDone(i + 1), PREPARE_LINE_MS * (i + 1)),
     );
@@ -286,11 +297,13 @@ function Preparing({
       .catch((error) => {
         if (cancelled) return;
         timers.forEach(clearTimeout);
+        clearInterval(counter);
         callbacks.current.onError(error);
       });
     return () => {
       cancelled = true;
       timers.forEach(clearTimeout);
+      clearInterval(counter);
     };
   }, [lineCount]);
 
@@ -298,17 +311,17 @@ function Preparing({
 
   return (
     <View style={styles.preparing}>
-      <Halo value={done} max={lineCount} size={140} delay={0}>
+      <Halo value={percent} max={100} size={140} animated={false}>
         {isDone ? (
           <IconSymbol name="checkmark" size={44} color={colors.tint} />
         ) : (
           <Text style={[styles.preparingPercent, { color: colors.text }]}>
-            {Math.round((done / lineCount) * 100)} %
+            {percent} %
           </Text>
         )}
       </Halo>
       <Text style={[styles.preparingTitle, { color: colors.text }]}>
-        {isDone ? 'Ton analyse est prête.' : 'On prépare ton analyse…'}
+        {isDone ? 'Ton analyse est prête.' : 'Préparation en cours…'}
       </Text>
       <View style={[styles.preparingList, { backgroundColor: colors.card }]}>
         {lines.map((line, i) => {
