@@ -739,7 +739,8 @@ export const PROGRAMMES_FEMALE: Programme[] = [
     id: 'sommeil',
     icon: '🌙',
     color: '#6366F1',
-    image: require('@/assets/images/programmes/2sommeil.jpg'),
+    // No female sleep image yet: reuse the male one.
+    image: require('@/assets/images/programmes/sommeil.jpg'),
     weeks: [
       {
         weekNumber: 1,
