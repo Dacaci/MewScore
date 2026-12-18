@@ -5,6 +5,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import type { LandmarkMetrics } from '@/types/firebase';
+import { scoreColor, softColor } from '@/utils/score-color';
 import { FACIAL_METRIC_INFO, type FacialMetricKey } from '@/services/landmark-metrics-service';
 
 export type MetricDescriptions = Partial<Record<FacialMetricKey, string>>;
@@ -71,8 +72,8 @@ export function FacialMetricsCard({ metrics, metricDescriptions, colors }: Facia
               </View>
               <View style={styles.rowRight}>
                 {score != null && (
-                  <View style={[styles.scoreBadge, { backgroundColor: colors.tint + '25' }]}>
-                    <ThemedText style={[styles.scoreText, { color: colors.tint }]}>{score}</ThemedText>
+                  <View style={[styles.scoreBadge, { backgroundColor: softColor(scoreColor(score, 100)) }]}>
+                    <ThemedText style={[styles.scoreText, { color: scoreColor(score, 100) }]}>{score}</ThemedText>
                   </View>
                 )}
                 <IconSymbol

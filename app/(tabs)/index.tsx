@@ -5,18 +5,41 @@ import * as ImagePicker from 'expo-image-picker';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { ProgramCard } from '@/components/home/program-card';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Halo } from '@/components/ui/halo';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/contexts/auth-context';
+import { DESIGN_PREVIEW } from '@/config/design-preview';
 import { Colors } from '@/constants/theme';
 import { Layout } from '@/constants/layout';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { setPhotoBase64 } from '@/services/photo-store';
 import { getLastScan, type LastScanData } from '@/services/scan-service';
+import { analyzeLooksmax } from '@/services/looksmax-analysis';
 import { formatScore } from '@/utils/format';
+import { estimatePotential } from '@/utils/potential';
+import { SCORE_GREEN } from '@/utils/score-color';
+
+/** Scan de demonstration du mode apercu design (developpement uniquement). */
+const PREVIEW_SCAN: LastScanData = {
+  pslRating: 6.8,
+  tier: 'htn',
+  rawAttributes: {
+    beauty: { female_score: 71, male_score: 68 },
+    skinstatus: { dark_circle: 38, stain: 22, acne: 18, health: 9 },
+    age: { value: 27 },
+    gender: { value: 'Male' },
+    emotion: { neutral: 80, happiness: 20 },
+    facequality: { value: 88, threshold: 70 },
+  },
+  detailedScores: {
+    symmetry: 82, skin: 61, jawline: 74, eyeArea: 58, cheekbones: 77,
+    eyebrows: 63, glow: 66, hair: 75, harmony: 79,
+  },
+};
 
 function todayLabel(): string {
   try {
@@ -42,10 +65,15 @@ export default function HomeScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      if (DESIGN_PREVIEW) {
+        setLastScan(PREVIEW_SCAN);
+        return;
+      }
       if (!userId) return;
       let active = true;
       getLastScan(userId).then((scan) => {
-        if (active) setLastScan(scan);
+        if (!active) return;
+        setLastScan(scan);
       });
       return () => {
         active = false;
@@ -101,6 +129,23 @@ export default function HomeScreen() {
 
   const score = lastScan?.pslRating;
   const hasScore = typeof score === 'number';
+  // Meme potentiel que sur l'ecran de resultat.
+  let computedPotential: number | undefined;
+  if (hasScore && lastScan?.rawAttributes) {
+    try {
+      computedPotential = analyzeLooksmax(
+        lastScan.rawAttributes,
+        score,
+        lastScan.tier,
+        user?.gender ?? undefined,
+        lastScan.landmarkMetrics ?? null,
+        user?.age ?? undefined,
+      ).potentialPSL;
+    } catch {
+      computedPotential = undefined;
+    }
+  }
+  const potential = hasScore ? estimatePotential(score, computedPotential) : null;
 
   return (
     <ThemedView style={styles.container}>
@@ -111,7 +156,7 @@ export default function HomeScreen() {
 
         {/* Halo : la note */}
         <Card style={styles.haloCard}>
-          <Halo value={hasScore ? score : 0} max={10} size={176} animated={hasScore}>
+          <Halo key={hasScore ? 'score' : 'empty'} value={hasScore ? score : 0} max={10} size={176} animated={hasScore}>
             <Text style={[styles.haloScore, { color: colors.text }]}>{hasScore ? formatScore(score) : '—'}</Text>
           </Halo>
           <Text style={[styles.haloLabel, { color: colors.text }]}>{hasScore ? 'Ta note' : 'Ta note t’attend'}</Text>
@@ -133,13 +178,38 @@ export default function HomeScreen() {
                 {isPremium ? 'Illimités' : String(scansRemaining)}
               </Text>
             </Card>
-            <Card style={styles.tile}>
-              <Text style={[styles.tileLabel, { color: colors.textSecondary }]}>Série</Text>
-              <Text style={[styles.tileValue, { color: colors.text }]}>
-                {streak} <Text style={[styles.tileUnit, { color: colors.textSecondary }]}>{streak > 1 ? 'jours' : 'jour'}</Text>
-              </Text>
-            </Card>
+            {potential ? (
+              <Card style={styles.tile}>
+                <Text style={[styles.tileLabel, { color: colors.textSecondary }]}>Potentiel</Text>
+                <Text style={[styles.tileValue, { color: SCORE_GREEN }]}>
+                  {formatScore(potential)} <Text style={[styles.tileUnit, { color: colors.textSecondary }]}>/10</Text>
+                </Text>
+              </Card>
+            ) : (
+              <Card style={styles.tile}>
+                <Text style={[styles.tileLabel, { color: colors.textSecondary }]}>Série</Text>
+                <Text style={[styles.tileValue, { color: colors.text }]}>
+                  {streak} <Text style={[styles.tileUnit, { color: colors.textSecondary }]}>{streak > 1 ? 'jours' : 'jour'}</Text>
+                </Text>
+              </Card>
+            )}
           </View>
+        )}
+
+        {hasScore && (
+          <ProgramCard
+            score={score}
+            potential={potential ?? score}
+            scores={lastScan?.detailedScores}
+            gender={user?.gender}
+            isPremium={isPremium}
+            onLockedPress={() =>
+              router.push({
+                pathname: '/paywall',
+                params: { score: String(score), potential: potential ? String(potential) : undefined },
+              })
+            }
+          />
         )}
 
         {/* Actions */}

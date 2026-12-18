@@ -5,6 +5,7 @@ import Animated, { Easing, useAnimatedProps, useSharedValue, withDelay, withTimi
 
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { isPreviewCapture } from '@/config/design-preview';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -37,13 +38,14 @@ export function Halo({
   strokeWidth,
   color,
   trackColor,
-  animated = true,
+  animated: animatedProp = true,
   delay = 200,
   children,
   style,
 }: HaloProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
+  const animated = animatedProp && !isPreviewCapture();
   const stroke = strokeWidth ?? Math.max(6, Math.round(size * 0.09));
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;

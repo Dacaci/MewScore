@@ -1,3 +1,4 @@
+import { scoreColor } from '@/utils/score-color';
 import { FacePPAttributes, DetailedScores, UserGender } from '@/types/firebase';
 
 /**
@@ -76,13 +77,13 @@ export function calculateDetailedScores(
 
 // Score labels for display
 export const SCORE_LABELS: Record<keyof DetailedScores, { label: string; icon: string }> = {
-  symmetry: { label: 'Symetrie', icon: '⚖️' },
+  symmetry: { label: 'Symétrie', icon: '⚖️' },
   skin: { label: 'Peau', icon: '✨' },
-  jawline: { label: 'Machoire', icon: '💪' },
+  jawline: { label: 'Mâchoire', icon: '💪' },
   eyeArea: { label: 'Yeux', icon: '👁️' },
   cheekbones: { label: 'Pommettes', icon: '💎' },
   eyebrows: { label: 'Sourcils', icon: '🎯' },
-  glow: { label: 'Eclat', icon: '🌟' },
+  glow: { label: 'Éclat', icon: '🌟' },
   hair: { label: 'Cheveux', icon: '💇' },
   harmony: { label: 'Harmonie', icon: '🎨' },
 };
@@ -102,13 +103,9 @@ export function getBestFeature(scores: DetailedScores): keyof DetailedScores {
   return best;
 }
 
-// Get score color based on value
+// Couleur d'une note sur 100 : rouge (basse), orange (moyenne), vert (bonne).
 export function getScoreColor(score: number): string {
-  if (score >= 80) return '#22c55e'; // green
-  if (score >= 60) return '#84cc16'; // lime
-  if (score >= 50) return '#eab308'; // yellow
-  if (score >= 40) return '#f97316'; // orange
-  return '#ef4444'; // red
+  return scoreColor(score, 100);
 }
 
 // Calculate average of all detailed scores

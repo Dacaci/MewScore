@@ -583,10 +583,10 @@ export function analyzeLooksmax(attributes: FacePPAttributes, originalPSL?: numb
 
 export function getLevelColor(level: ScoreLevel): string {
   switch (level) {
-    case 'excellent': return '#22c55e';
+    case 'excellent': return '#34C759';
     case 'good': return '#84cc16';
-    case 'warning': return '#eab308';
-    case 'critical': return '#ef4444';
+    case 'warning': return '#FF9500';
+    case 'critical': return '#FF3B30';
   }
 }
 
@@ -601,8 +601,8 @@ export function getLevelLabel(level: ScoreLevel): string {
 
 export function getPriorityColor(priority: 'high' | 'medium' | 'low'): string {
   switch (priority) {
-    case 'high': return '#ef4444';
-    case 'medium': return '#eab308';
-    case 'low': return '#22c55e';
+    case 'high': return '#FF3B30';
+    case 'medium': return '#FF9500';
+    case 'low': return '#34C759';
   }
 }

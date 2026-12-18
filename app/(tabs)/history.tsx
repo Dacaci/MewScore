@@ -11,13 +11,14 @@ import { Card } from '@/components/ui/card';
 import { ScoreGrid } from '@/components/result/score-grid';
 import { FacialMetricsCard } from '@/components/result/facial-metrics-card';
 import { useAuth } from '@/contexts/auth-context';
-import { Colors } from '@/constants/theme';
+import { Colors, HALO } from '@/constants/theme';
 import { Layout } from '@/constants/layout';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { getLastScan, LastScanData } from '@/services/scan-service';
 import { TIER_INFO } from '@/types/firebase';
 import { Halo } from '@/components/ui/halo';
 import { formatScore } from '@/utils/format';
+import { SCORE_RED, softColor } from '@/utils/score-color';
 
 export default function ConseilsScreen() {
   const router = useRouter();
@@ -136,7 +137,7 @@ export default function ConseilsScreen() {
           <ThemedText style={styles.cardTitle}>{title}</ThemedText>
         </View>
         <View style={styles.lockBadge}>
-          <IconSymbol name="lock.fill" size={14} color="#FF5A3C" />
+          <IconSymbol name="lock.fill" size={14} color={HALO} />
         </View>
       </View>
       {showBadge && weaknessCount > 0 && (
@@ -169,8 +170,8 @@ export default function ConseilsScreen() {
                 </Text>
               </Halo>
               {lastScan.tier && TIER_INFO[lastScan.tier] && (
-                <View style={[styles.tierBadge, { backgroundColor: colors.tintSoft }]}>
-                  <Text style={[styles.tierBadgeText, { color: colors.tint }]}>{TIER_INFO[lastScan.tier].label}</Text>
+                <View style={[styles.tierBadge, { backgroundColor: softColor(TIER_INFO[lastScan.tier].color) }]}>
+                  <Text style={[styles.tierBadgeText, { color: TIER_INFO[lastScan.tier].color }]}>{TIER_INFO[lastScan.tier].label}</Text>
                 </View>
               )}
             </Card>
@@ -187,9 +188,9 @@ export default function ConseilsScreen() {
 
           {/* Cards verrouilees avec infos attractives */}
           <LockedCard icon="checkmark.circle.fill" iconColor="#34C759" title="Tes points forts" />
-          <LockedCard icon="exclamationmark.triangle.fill" iconColor="#FF9F0A" title="À améliorer" showBadge />
-          <LockedCard icon="lightbulb.fill" iconColor="#FF5A3C" title="Conseils personnalisés" />
-          <LockedCard icon="sparkles" iconColor="#FF5A3C" title="Conseils looksmaxing" />
+          <LockedCard icon="exclamationmark.triangle.fill" iconColor={SCORE_RED} title="À améliorer" showBadge />
+          <LockedCard icon="lightbulb.fill" iconColor={HALO} title="Conseils personnalisés" />
+          <LockedCard icon="sparkles" iconColor={HALO} title="Conseils looksmaxing" />
           <LockedCard icon="chart.line.uptrend.xyaxis" iconColor="#86868B" title="Métriques faciales" />
 
           {/* Bouton Premium */}
@@ -234,8 +235,8 @@ export default function ConseilsScreen() {
               </Text>
             </Halo>
             {lastScan.tier && TIER_INFO[lastScan.tier] && (
-              <View style={[styles.tierBadge, { backgroundColor: colors.tintSoft }]}>
-                <Text style={[styles.tierBadgeText, { color: colors.tint }]}>{TIER_INFO[lastScan.tier].label}</Text>
+              <View style={[styles.tierBadge, { backgroundColor: softColor(TIER_INFO[lastScan.tier].color) }]}>
+                <Text style={[styles.tierBadgeText, { color: TIER_INFO[lastScan.tier].color }]}>{TIER_INFO[lastScan.tier].label}</Text>
               </View>
             )}
           </Card>
@@ -354,7 +355,7 @@ export default function ConseilsScreen() {
             <ThemedText style={styles.detailButtonText}>
               Voir l’analyse détaillée
             </ThemedText>
-            <IconSymbol name="chevron.right" size={16} color="#FF5A3C" />
+            <IconSymbol name="chevron.right" size={16} color={HALO} />
           </Pressable>
         )}
 
@@ -528,7 +529,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: '#FF5A3C',
+    backgroundColor: HALO,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -624,7 +625,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   detailButtonText: {
-    color: '#FF5A3C',
+    color: HALO,
     fontSize: 15,
     fontWeight: '600',
   },

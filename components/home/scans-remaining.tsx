@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui/text';
-import { Colors } from '@/constants/theme';
+import { Colors, HALO } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 interface ScansRemainingProps {
@@ -62,7 +62,7 @@ const styles = StyleSheet.create({
   reportBadge: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#FF5A3C',
+    color: HALO,
     marginTop: 4,
   },
 });

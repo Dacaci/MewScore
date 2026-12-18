@@ -61,7 +61,8 @@ export function AnalysisLoading({
     const interval = setInterval(() => {
       setProgress((p) => {
         const cap = finishedRef.current ? 100 : HOLD_AT;
-        const step = finishedRef.current ? FAST_STEP : SLOW_STEP;
+        // Meme si l'analyse repond vite, le chargement prend son temps jusqu'a 85 %.
+        const step = finishedRef.current ? (p < 85 ? SLOW_STEP * 1.6 : FAST_STEP) : SLOW_STEP;
         return Math.min(cap, p + step);
       });
     }, TICK_MS);

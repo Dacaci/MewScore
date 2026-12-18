@@ -220,8 +220,18 @@ export default function PaywallScreen() {
                   idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
                 ]}
               >
-                <View style={[styles.benefitIcon, { backgroundColor: colors.tintSoft }]}>
-                  <IconSymbol name={b.icon} size={18} color={colors.tint} />
+                {/* Rouge reserve aux problemes : l'alerte "facteurs limitants" est rouge. */}
+                <View
+                  style={[
+                    styles.benefitIcon,
+                    { backgroundColor: b.icon === 'exclamationmark.triangle.fill' ? 'rgba(255, 59, 48, 0.12)' : colors.tintSoft },
+                  ]}
+                >
+                  <IconSymbol
+                    name={b.icon}
+                    size={18}
+                    color={b.icon === 'exclamationmark.triangle.fill' ? ALERT_RED : colors.tint}
+                  />
                 </View>
                 <View style={styles.benefitText}>
                   <Text style={[styles.benefitTitle, { color: colors.text }]}>{b.title}</Text>

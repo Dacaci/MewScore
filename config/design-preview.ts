@@ -24,3 +24,23 @@ export function isPreviewGuest(): boolean {
     window.location.search.includes('apercu=invite')
   );
 }
+
+/** Sur le web, ?apercu=premium montre l'app comme un abonne (resultats complets). */
+export function isPreviewPremium(): boolean {
+  return (
+    DESIGN_PREVIEW &&
+    typeof window !== 'undefined' &&
+    typeof window.location?.search === 'string' &&
+    window.location.search.includes('apercu=premium')
+  );
+}
+
+/** Sur le web, &capture=1 affiche les cercles et les points deja remplis (images du Play Store). */
+export function isPreviewCapture(): boolean {
+  return (
+    DESIGN_PREVIEW &&
+    typeof window !== 'undefined' &&
+    typeof window.location?.search === 'string' &&
+    window.location.search.includes('capture=1')
+  );
+}

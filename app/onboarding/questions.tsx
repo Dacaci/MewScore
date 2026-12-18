@@ -153,7 +153,7 @@ export default function OnboardingQuestions() {
                     <IconSymbol name={fact.icon} size={18} color={colors.tint} />
                   </View>
                   <Text style={[styles.factText, { color: colors.text }]}>{fact.text}</Text>
-                  <IconSymbol name="exclamationmark.triangle.fill" size={16} color={colors.tint} />
+                  <IconSymbol name="exclamationmark.triangle.fill" size={16} color={colors.error} />
                 </View>
               ))}
             </View>

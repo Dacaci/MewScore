@@ -16,7 +16,7 @@ import {
   signInWithGoogle,
   OnboardingData,
 } from '@/services/auth-service';
-import { DESIGN_PREVIEW, isPreviewGuest, isPreviewVisitor } from '@/config/design-preview';
+import { DESIGN_PREVIEW, isPreviewGuest, isPreviewPremium, isPreviewVisitor } from '@/config/design-preview';
 import { getSubscriptionStatus } from '@/services/payment-service';
 
 interface AuthContextType extends AuthState {
@@ -49,13 +49,25 @@ const PREVIEW_USER: User = {
   totalScans: 6,
 };
 
+/** Etat de connexion fictif du mode apercu design, pret des le premier rendu. */
+function previewAuthState(): AuthState {
+  if (isPreviewVisitor()) {
+    return { user: null, userId: null, isLoading: false, isAuthenticated: false };
+  }
+  const user = isPreviewGuest()
+    ? { ...PREVIEW_USER, email: '', isGuest: true, scansRemaining: 0, currentStreak: 1 }
+    : isPreviewPremium()
+      ? { ...PREVIEW_USER, isPremium: true }
+      : PREVIEW_USER;
+  return { user, userId: 'design-preview', isLoading: false, isAuthenticated: true };
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<AuthState>({
-    user: null,
-    userId: null,
-    isLoading: true,
-    isAuthenticated: false,
-  });
+  const [state, setState] = useState<AuthState>(() =>
+    DESIGN_PREVIEW
+      ? previewAuthState()
+      : { user: null, userId: null, isLoading: true, isAuthenticated: false },
+  );
 
   /**
    * Verifie en arriere-plan aupres de RevenueCat que l'abonnement est toujours actif,
@@ -89,18 +101,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (DESIGN_PREVIEW) {
-      setState(
-        isPreviewVisitor()
-          ? { user: null, userId: null, isLoading: false, isAuthenticated: false }
-          : {
-              user: isPreviewGuest()
-                ? { ...PREVIEW_USER, email: '', isGuest: true, scansRemaining: 0, currentStreak: 1 }
-                : PREVIEW_USER,
-              userId: 'design-preview',
-              isLoading: false,
-              isAuthenticated: true,
-            }
-      );
+      setState(previewAuthState());
       return;
     }
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {

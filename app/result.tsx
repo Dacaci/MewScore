@@ -11,7 +11,7 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { ScoreGrid } from '@/components/result/score-grid';
 import { FacialMetricsCard } from '@/components/result/facial-metrics-card';
 import { useAuth } from '@/contexts/auth-context';
-import { Colors } from '@/constants/theme';
+import { Colors, HALO } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { decrementScansRemaining, decrementDetailedReports } from '@/services/auth-service';
 import { analyzeFace, AnalysisResult, AnalysisError } from '@/services/face-analysis-service';
@@ -24,6 +24,13 @@ import { Halo } from '@/components/ui/halo';
 import { formatScore } from '@/utils/format';
 import { DESIGN_PREVIEW } from '@/config/design-preview';
 import { AnalysisLoading } from '@/components/result/analysis-loading';
+import { FaceProblemsMap } from '@/components/result/face-problems-map';
+import { ShareScoreButton } from '@/components/result/share-score';
+import { estimatePotential } from '@/utils/potential';
+import { SCORE_GREEN, softColor } from '@/utils/score-color';
+
+/** Photo de demonstration du mode apercu design (jamais en production). */
+const PREVIEW_PHOTO = require('@/assets/images/programmes/2symetrie.jpg');
 
 const ALERT_RED = '#FF3B30';
 
@@ -143,14 +150,7 @@ export default function ResultScreen() {
     : (looksmax?.failos ?? []);
 
   /** Potentiel : celui de l'analyse s'il est calcule, sinon +1,5 (moyenne annoncee), plafonne a 10. */
-  const potentialScore = (() => {
-    if (!result) return null;
-    const estimated =
-      looksmax && looksmax.potentialPSL > result.pslRating + 0.05
-        ? looksmax.potentialPSL
-        : Math.min(10, result.pslRating + 1.5);
-    return estimated > result.pslRating ? estimated : null;
-  })();
+  const potentialScore = result ? estimatePotential(result.pslRating, looksmax?.potentialPSL) : null;
 
   // Le bouton principal pulse doucement pour attirer l'oeil.
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -205,6 +205,19 @@ export default function ResultScreen() {
   const isDetailed = wasDetailedScan.current;
   // Chaque scan affiche au moins un probleme : la zone la plus faible de l'analyse.
   const weaknessCount = result ? Math.max(1, displayWeaknesses.length) : 0;
+  const photoSource = photoUri ? { uri: photoUri } : DESIGN_PREVIEW ? PREVIEW_PHOTO : null;
+  const mapProblems = displayWeaknesses.length > 0 ? displayWeaknesses : ['Point à améliorer'];
+  const problemsMap = (locked: boolean) =>
+    result?.faceMap && photoSource ? (
+      <FaceProblemsMap
+        source={photoSource}
+        faceMap={result.faceMap}
+        problems={mapProblems}
+        locked={locked}
+        onPress={locked ? openPaywall : undefined}
+      />
+    ) : null;
+  const tierColor = tierInfo?.color ?? colors.tint;
   const problemsLabel = `${weaknessCount} ${weaknessCount > 1 ? 'problèmes détectés' : 'problème détecté'}`;
 
   // Fonction pour generer le texte de percentile personnalise
@@ -235,7 +248,7 @@ export default function ResultScreen() {
       <View style={styles.lockedCardHeader}>
         <ThemedText style={styles.sectionTitle}>{title}</ThemedText>
         <View style={styles.lockBadge}>
-          <IconSymbol name="lock.fill" size={14} color="#FF5A3C" />
+          <IconSymbol name="lock.fill" size={14} color={HALO} />
         </View>
       </View>
       {showBadge && (
@@ -278,17 +291,19 @@ export default function ResultScreen() {
               <Text style={[styles.revealScore, { color: colors.text }]}>{formatScore(result.pslRating)}</Text>
               <Text style={[styles.scoreMax, { color: colors.textSecondary }]}>sur 10</Text>
             </Halo>
-            <View style={[styles.tierBadge, { backgroundColor: colors.tintSoft }]}>
-              <Text style={[styles.tierLabel, { color: colors.tint }]}>{tierInfo?.label}</Text>
+            <View style={[styles.tierBadge, { backgroundColor: softColor(tierColor) }]}>
+              <Text style={[styles.tierLabel, { color: tierColor }]}>{tierInfo?.label}</Text>
             </View>
             <Text style={[styles.revealTierDesc, { color: colors.textSecondary }]}>{tierInfo?.description}</Text>
             <Pressable onPress={openPaywall} style={styles.lockedPercentile} hitSlop={6}>
               <IconSymbol name="lock.fill" size={13} color={colors.tint} />
               <Text style={[styles.lockedPercentileText, { color: colors.text }]}>{getPercentileText(false)}</Text>
             </Pressable>
+            <ShareScoreButton score={result.pslRating} tierLabel={tierInfo?.label ?? ''} tierColor={tierColor} />
           </View>
 
           <ProblemsAlert />
+          {problemsMap(true)}
 
           {potentialScore && (
             <Card style={styles.potentialCard}>
@@ -300,8 +315,8 @@ export default function ResultScreen() {
                 </View>
                 <IconSymbol name="arrow.right" size={20} color={colors.textSecondary} />
                 <View style={styles.potentialBlock}>
-                  <Text style={[styles.potentialValue, { color: colors.tint }]}>{formatScore(potentialScore)}</Text>
-                  <Text style={[styles.potentialLabel, { color: colors.tint }]}>Potentiel</Text>
+                  <Text style={[styles.potentialValue, { color: SCORE_GREEN }]}>{formatScore(potentialScore)}</Text>
+                  <Text style={[styles.potentialLabel, { color: SCORE_GREEN }]}>Potentiel</Text>
                 </View>
               </View>
               <Text style={[styles.potentialNote, { color: colors.textSecondary }]}>
@@ -314,7 +329,7 @@ export default function ResultScreen() {
             <ScoreGrid scores={result.detailedScores} locked onUnlockPress={openPaywall} />
           )}
 
-          {weaknessCount > 0 && (
+          {weaknessCount > 0 && !(result.faceMap && photoSource) && (
             <Pressable onPress={openPaywall} accessibilityRole="button">
               <Card style={styles.hiddenListCard}>
                 <View style={styles.hiddenListHeader}>
@@ -378,8 +393,8 @@ export default function ResultScreen() {
           </Halo>
 
           {/* Niveau */}
-          <View style={[styles.tierBadge, { backgroundColor: colors.tintSoft }]}>
-            <Text style={[styles.tierLabel, { color: colors.tint }]}>{tierInfo?.label}</Text>
+          <View style={[styles.tierBadge, { backgroundColor: softColor(tierColor) }]}>
+            <Text style={[styles.tierLabel, { color: tierColor }]}>{tierInfo?.label}</Text>
           </View>
           <ThemedText style={[styles.tierDescription, { color: colors.textSecondary }]}>
             {tierInfo?.description}
@@ -400,10 +415,14 @@ export default function ResultScreen() {
               </Pressable>
             )}
           </View>
+          {result && (
+            <ShareScoreButton score={result.pslRating} tierLabel={tierInfo?.label ?? ''} tierColor={tierColor} />
+          )}
         </Card>
 
         {isDetailed ? (
           <>
+            {problemsMap(false)}
             {result?.detailedScores && (
               <ScoreGrid scores={result.detailedScores} />
             )}
@@ -918,7 +937,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   premiumButtonText: {
-    color: '#FF5A3C',
+    color: HALO,
     fontSize: 15,
     fontWeight: '600',
   },

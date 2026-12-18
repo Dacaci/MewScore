@@ -15,6 +15,11 @@ export type IconSymbolName = keyof typeof MAPPING;
  */
 const MAPPING: IconMapping = {
   'house.fill': 'home',
+  'square.and.arrow.up': 'ios-share',
+  'flame.fill': 'local-fire-department',
+  'calendar': 'calendar-today',
+  'circle': 'radio-button-unchecked',
+  'target': 'track-changes',
   'paperplane.fill': 'send',
   'chevron.left.forwardslash.chevron.right': 'code',
   'chevron.right': 'chevron-right',

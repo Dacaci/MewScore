@@ -4,6 +4,7 @@ import type { FacialMetricKey } from '@/services/landmark-metrics-service';
 import { analyzeWithGemini, isGeminiConfigured, type LooksmaxingTip } from './gemini-service';
 import { calculateDetailedScores, getBestFeature, SCORE_LABELS } from './score-mapping-service';
 import { computeLandmarkMetrics } from './landmark-metrics-service';
+import { buildFaceMap, type FaceMap } from './face-map';
 
 const FACEPP_API_URL = 'https://api-us.faceplusplus.com/facepp/v3/detect';
 const API_KEY = process.env.EXPO_PUBLIC_FACEPP_API_KEY;
@@ -28,6 +29,8 @@ export interface AnalysisResult {
   metricDescriptions?: Partial<Record<FacialMetricKey, string>>;
   /** Conseils looksmaxing (Gemini ou fallback général). */
   looksmaxingTips?: LooksmaxingTip[];
+  /** Position des zones du visage sur la photo, pour y poser les problemes. */
+  faceMap?: FaceMap;
 }
 
 export interface AnalysisError {
@@ -361,6 +364,8 @@ export async function analyzeFace(
     }
 
     if (landmarkMetrics) result.landmarkMetrics = landmarkMetrics;
+    const faceMap = buildFaceMap(face.face_rectangle, face.landmark);
+    if (faceMap) result.faceMap = faceMap;
     if (metricDescriptions && Object.keys(metricDescriptions).length > 0) result.metricDescriptions = metricDescriptions;
     if (includeDetails) result.looksmaxingTips = looksmaxingTips;
 
@@ -416,6 +421,23 @@ async function previewAnalysis(
       weaknesses: ['Cernes marqués', 'Teint un peu terne', 'Sourcils peu définis'],
       improvements: [],
       rawData,
+      faceMap: {
+        rect: { left: 545, top: 140, width: 320, height: 370 },
+        spots: {
+          forehead: { x: 705, y: 190 },
+          leftBrow: { x: 625, y: 247 },
+          rightBrow: { x: 770, y: 247 },
+          leftUnderEye: { x: 637, y: 312 },
+          rightUnderEye: { x: 765, y: 312 },
+          leftCheek: { x: 615, y: 365 },
+          rightCheek: { x: 795, y: 365 },
+          nose: { x: 705, y: 352 },
+          mouth: { x: 705, y: 422 },
+          chin: { x: 705, y: 480 },
+          leftJaw: { x: 600, y: 440 },
+          rightJaw: { x: 812, y: 440 },
+        },
+      },
       detailedScores: {
         symmetry: 82,
         skin: 61,

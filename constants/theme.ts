@@ -1,14 +1,16 @@
 /**
  * BeautyScore — identite "La beaute, mesuree."
- * Style Apple : blanc, gris perle, graphite. Une seule couleur signature : le corail Halo,
- * reservee a la note, aux progres et a l'essentiel.
+ * Style Apple : blanc, gris perle, graphite. Une seule couleur signature : l'indigo Halo,
+ * reservee a la marque, aux boutons et a l'essentiel.
+ * Le rouge est reserve aux problemes et aux notes basses, l'orange aux notes moyennes,
+ * le vert aux bonnes notes et au potentiel (voir utils/score-color.ts).
  */
 
 import { Platform } from 'react-native';
 
-/** Corail Halo : la couleur de la marque. */
-export const HALO = '#FF5A3C';
-const HALO_DARK = '#FF6B4F';
+/** Indigo Halo : la couleur de la marque. */
+export const HALO = '#5856D6';
+const HALO_DARK = '#7D7AFF';
 
 export const Colors = {
   light: {
@@ -20,10 +22,10 @@ export const Colors = {
     backgroundSecondary: '#F5F5F7',
     card: '#FFFFFF',
     cardElevated: '#FFFFFF',
-    /** Couleur d'accent = corail Halo. */
+    /** Couleur d'accent = indigo Halo. */
     tint: HALO,
-    /** Fond tres leger du corail (badges, zones mises en avant). */
-    tintSoft: '#FFEDE8',
+    /** Fond tres leger de l'indigo (badges, zones mises en avant). */
+    tintSoft: '#EEEEFC',
     /** Boutons principaux : graphite, comme Apple. */
     primary: '#1D1D1F',
     onPrimary: '#FFFFFF',
@@ -33,7 +35,7 @@ export const Colors = {
     border: '#E8E8ED',
     shadow: '#000000',
     success: '#34C759',
-    warning: '#FF9F0A',
+    warning: '#FF9500',
     error: '#FF3B30',
   },
   dark: {
@@ -44,7 +46,7 @@ export const Colors = {
     card: '#1C1C1E',
     cardElevated: '#2C2C2E',
     tint: HALO_DARK,
-    tintSoft: '#3A1E17',
+    tintSoft: '#24234D',
     primary: '#F5F5F7',
     onPrimary: '#1D1D1F',
     icon: '#98989D',

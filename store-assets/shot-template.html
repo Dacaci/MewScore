@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Store shot</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 540px; height: 960px; overflow: hidden; }
+  body {
+    font-family: "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif;
+    color: #1D1D1F;
+    background:
+      radial-gradient(ellipse 70% 45% at 50% 78%, rgba(88, 86, 214, 0.22), transparent 70%),
+      linear-gradient(180deg, #FFFFFF 0%, #F2F2F7 100%);
+    position: relative;
+    -webkit-font-smoothing: antialiased;
+  }
+  .brand { position: absolute; top: 38px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; letter-spacing: -0.3px; }
+  .head { position: absolute; top: 76px; left: 30px; right: 30px; text-align: center; }
+  h1 { font-size: 46px; line-height: 1.04; font-weight: 800; letter-spacing: -1.8px; }
+  p { margin-top: 14px; font-size: 19px; line-height: 1.3; color: #6E6E73; font-weight: 500; }
+  .indigo { color: #5856D6; } .red { color: #FF3B30; } .green { color: #34C759; }
+  .phone { position: absolute; top: 292px; left: 50%; width: 352px; margin-left: -176px; height: 760px; background: #1D1D1F; border-radius: 56px; padding: 11px; box-shadow: 0 30px 60px rgba(29, 29, 31, 0.22), 0 0 0 1.5px #3A3A3C inset; }
+  .screen { position: relative; width: 330px; height: 738px; border-radius: 46px; overflow: hidden; background: #F5F5F7; }
+  .status { position: absolute; top: 0; left: 0; right: 0; height: 50px; background: #F5F5F7; z-index: 4; display: flex; justify-content: space-between; align-items: center; padding: 0 30px 0 34px; font-family: "Segoe UI", system-ui, sans-serif; font-size: 15px; font-weight: 600; }
+  .status .bat { display: flex; gap: 5px; align-items: center; }
+  .island { position: absolute; top: 11px; left: 50%; width: 96px; height: 28px; margin-left: -48px; background: #000; border-radius: 16px; z-index: 5; }
+  iframe { position: absolute; left: 0; top: 0; width: 390px; height: 2400px; border: 0; transform-origin: 0 0; background: #F5F5F7; }
+  /* Carte de partage (visuel 6) */
+  .story { position: absolute; top: 0; left: 0; right: 0; height: 520px; background: #FFFFFF; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 62px 24px 22px; }
+  .screen.white, .screen.white .status { background: #FFFFFF; }
+  .story .row { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; }
+  .story .eyebrow { font-size: 13px; letter-spacing: 1.2px; color: #6E6E73; font-weight: 600; margin-bottom: 16px; text-align: center; }
+  .story .ring { position: relative; width: 200px; height: 200px; margin: 0 auto; }
+  .story .ring .val { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .story .ring .val b { font-size: 72px; font-weight: 700; letter-spacing: -3px; line-height: 1; }
+  .story .ring .val span { font-size: 15px; color: #6E6E73; margin-top: 4px; }
+  .story .pill { margin: 22px auto 0; width: max-content; padding: 7px 16px; border-radius: 999px; background: rgba(52, 199, 89, 0.12); color: #34C759; font-weight: 600; font-size: 16px; }
+  .story .q { font-size: 25px; font-weight: 800; letter-spacing: -0.7px; text-align: center; }
+  .story .sub { font-size: 14px; color: #6E6E73; text-align: center; margin-top: 6px; }
+  .sheet { position: absolute; left: 10px; right: 10px; top: 506px; background: rgba(242, 242, 247, 0.96); border-radius: 30px; padding: 16px 14px 18px; box-shadow: 0 -8px 30px rgba(0,0,0,0.12); }
+  .sheet .t { font-size: 13px; color: #6E6E73; text-align: center; font-weight: 600; margin-bottom: 12px; }
+  .sheet .apps { display: flex; justify-content: space-around; }
+  .sheet .app { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11px; color: #1D1D1F; }
+  .sheet .ico { width: 48px; height: 48px; border-radius: 14px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 20px; }
+</style>
+</head>
+<body>
+<div class="brand">
+  <svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="8.5" fill="none" stroke="#5856D6" stroke-width="4"/></svg>
+  BeautyScore
+</div>
+<div class="head"><h1 id="h"></h1><p id="s"></p></div>
+<div class="phone"><div class="screen" id="screen"><div class="status"><span>9:41</span><span class="bat"><svg width="17" height="11" viewBox="0 0 17 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="#1D1D1F"/><rect x="4.5" y="5" width="3" height="6" rx="1" fill="#1D1D1F"/><rect x="9" y="2.5" width="3" height="8.5" rx="1" fill="#1D1D1F"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="#1D1D1F"/></svg><svg width="25" height="12" viewBox="0 0 25 12"><rect x="0.5" y="0.5" width="21" height="11" rx="3.5" fill="none" stroke="#1D1D1F" stroke-opacity="0.4"/><rect x="2" y="2" width="16" height="8" rx="2" fill="#1D1D1F"/><rect x="22.5" y="4" width="1.8" height="4" rx="0.9" fill="#1D1D1F" fill-opacity="0.4"/></svg></span></div><div class="island"></div></div></div>
+
+<script>
+  const SHOTS = {
+    1: { h: 'Découvre ta<br><span class="indigo">note de beauté</span>', s: 'Une analyse précise de ton visage, en quelques secondes.', src: '/result?apercu=invite', anchor: null },
+    2: { h: 'Trouve tes <span class="red">problèmes</span>', s: 'Chaque point à corriger, placé sur ton visage.', src: '/result?apercu=premium', anchor: 'Où sont tes problèmes', margin: 70 },
+    3: { h: 'Révèle ton <span class="green">potentiel</span>', s: 'La note que tu peux atteindre en corrigeant tes points faibles.', src: '/result?apercu=invite', anchor: 'Ton potentiel estimé', margin: 80 },
+    4: { h: 'Une note pour<br><span class="indigo">chaque zone</span>', s: 'Peau, yeux, mâchoire, symétrie… 9 zones notées sur 10.', src: '/result?apercu=premium', anchor: 'Tes notes par zone', margin: 70 },
+    5: { h: 'Monte ta note<br>en <span class="indigo">30&nbsp;jours</span>', s: 'Une routine simple chaque jour, faite pour ton visage.', src: '/?apercu=premium', anchor: 'PROGRAMME 30 JOURS', margin: 178 },
+    6: { h: 'Partage ta <span class="indigo">note</span>', s: 'Compare-toi à tes amis. Et toi, tu as combien ?', story: true },
+  };
+  const n = Number(new URLSearchParams(location.search).get('n') || 1);
+  const shot = SHOTS[n];
+  document.getElementById('h').innerHTML = shot.h;
+  document.getElementById('s').textContent = shot.s;
+  const screen = document.getElementById('screen');
+  const SCALE = 330 / 390;
+
+  function dayKey(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  if (shot.story) {
+    screen.classList.add('white');
+    const r = 100, c = 2 * Math.PI * r;
+    screen.insertAdjacentHTML('beforeend', `
+      <div class="story">
+        <div class="row"><svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="8.5" fill="none" stroke="#5856D6" stroke-width="4"/></svg>BeautyScore</div>
+        <div>
+          <div class="eyebrow">MA NOTE</div>
+          <div class="ring">
+            <svg width="200" height="200" viewBox="0 0 230 230">
+              <circle cx="115" cy="115" r="${r}" fill="none" stroke="#E5E5EA" stroke-width="18"/>
+              <circle cx="115" cy="115" r="${r}" fill="none" stroke="#5856D6" stroke-width="18" stroke-linecap="round"
+                stroke-dasharray="${c} ${c}" stroke-dashoffset="${c * (1 - 0.68)}" transform="rotate(-90 115 115)"/>
+            </svg>
+            <div class="val"><b>6,8</b><span>sur 10</span></div>
+          </div>
+          <div class="pill">Au-dessus de la moyenne</div>
+        </div>
+        <div><div class="q">Et toi, tu as combien ?</div><div class="sub">BeautyScore · Google Play</div></div>
+      </div>
+      <div class="sheet">
+        <div class="t">Partager ma note</div>
+        <div class="apps">
+          <div class="app"><div class="ico" style="background:linear-gradient(135deg,#FF9500,#FF2D55)">S</div>Story</div>
+          <div class="app"><div class="ico" style="background:#34C759">M</div>Message</div>
+          <div class="app"><div class="ico" style="background:#5856D6">A</div>Amis</div>
+          <div class="app"><div class="ico" style="background:#8E8E93">…</div>Plus</div>
+        </div>
+      </div>`);
+  } else {
+    if (n === 5) {
+      // Programme deja commence : jour 19, serie de 12 jours, 2 taches sur 3 faites.
+      const today = new Date(); const start = new Date(); start.setDate(today.getDate() - 18);
+      const yesterday = new Date(); yesterday.setDate(today.getDate() - 1);
+      localStorage.setItem('program30:start', dayKey(start));
+      localStorage.setItem('program30:streak', JSON.stringify({ count: 12, last: dayKey(yesterday) }));
+      const done = []; for (let w = 1; w <= 4; w++) for (let t = 1; t <= 8; t++) done.push('yeux_w' + w + '_t' + t);
+      localStorage.setItem('program30:done:' + dayKey(today), JSON.stringify(done));
+    } else {
+      localStorage.clear();
+    }
+    const f = document.createElement('iframe');
+    f.src = shot.src + '&capture=1';
+    f.style.transform = `scale(${SCALE})`;
+    screen.appendChild(f);
+    if (shot.anchor) {
+      const place = () => {
+        try {
+          const doc = f.contentDocument;
+          const el = doc && [...doc.querySelectorAll('div')].find((d) => d.childElementCount === 0 && d.textContent.trim() === shot.anchor);
+          if (el) f.style.top = `${-(el.getBoundingClientRect().top - shot.margin) * SCALE}px`;
+        } catch (e) {}
+        setTimeout(place, 400);
+      };
+      place();
+    }
+  }
+</script>
+</body>
+</html>

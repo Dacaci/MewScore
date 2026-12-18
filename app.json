@@ -2,7 +2,7 @@
   "expo": {
     "name": "BeautyScore",
     "slug": "GlowScore",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "mewscore",
@@ -19,7 +19,7 @@
     },
     "android": {
       "package": "com.glowscore.app",
-      "versionCode": 31,
+      "versionCode": 32,
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
