@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { StyleSheet, View, Pressable, ActivityIndicator, Alert, Animated, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, Pressable, ActivityIndicator, Alert, Animated, Image, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { useTranslation } from 'react-i18next';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -28,7 +28,7 @@ const POTENTIAL_GREEN = '#34C759';
 export default function PaywallScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const params = useLocalSearchParams<{ score?: string; weaknesses?: string; potential?: string }>();
+  const params = useLocalSearchParams<{ score?: string; weaknesses?: string; potential?: string; photoUri?: string }>();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const { userId, isGuest, refreshUserData } = useAuth();
@@ -36,6 +36,7 @@ export default function PaywallScreen() {
   const { height: screenHeight } = useWindowDimensions();
   const compact = screenHeight < 720;
   const haloSize = compact ? 66 : 80;
+  const faceHeight = compact ? 92 : 124;
 
   const [offering, setOffering] = useState<PaywallOffering | null>(null);
   const [offeringLoading, setOfferingLoading] = useState(true);
@@ -57,6 +58,7 @@ export default function PaywallScreen() {
     return value > currentScore ? value : null;
   })();
   const weaknessCount = params.weaknesses ? parseInt(params.weaknesses, 10) : 0;
+  const photoUri = params.photoUri || null;
 
   useEffect(() => {
     // Entry animation
@@ -130,7 +132,7 @@ export default function PaywallScreen() {
 
   const benefits: { icon: string; title: string; desc: string }[] = [
     { icon: 'exclamationmark.triangle.fill', title: t('paywall.limitingFactors'), desc: t('paywall.limitingFactorsDesc') },
-    { icon: 'chart.line.uptrend.xyaxis', title: t('paywall.projections'), desc: t('paywall.projectionsDesc') },
+    { icon: 'sparkles', title: t('paywall.improvedFace'), desc: t('paywall.improvedFaceDesc') },
     { icon: 'lightbulb.fill', title: t('paywall.actionPlan'), desc: t('paywall.actionPlanDesc') },
     { icon: 'doc.text.fill', title: t('paywall.metrics8'), desc: t('paywall.metrics8Desc') },
   ];
@@ -175,9 +177,38 @@ export default function PaywallScreen() {
         {/* Hero */}
         <View style={styles.heroSection}>
           <ThemedText style={[styles.heroTitle, compact && styles.heroTitleCompact]}>
-            {potentialScore ? t('paywall.scoreCanGoUp') : t('paywall.unlockPotential')}
+            {potentialScore && photoUri
+              ? t('paywall.seeYourFaceAt', { score: formatScore(potentialScore) })
+              : potentialScore
+                ? t('paywall.scoreCanGoUp')
+                : t('paywall.unlockPotential')}
           </ThemedText>
-          {currentScore && potentialScore ? (
+          {currentScore && potentialScore && photoUri ? (
+            /* Avant / apres : la photo d'aujourd'hui, et le visage ameliore floute (a debloquer). */
+            <View style={styles.faceRow}>
+              <View style={styles.faceBlock}>
+                <View style={[styles.faceFrame, { height: faceHeight, backgroundColor: colors.card }]}>
+                  <Image source={{ uri: photoUri }} style={styles.faceImage} resizeMode="cover" />
+                </View>
+                <Text style={[styles.heroScoreLabel, { color: colors.textSecondary }]}>
+                  {t('paywall.today')} · {formatScore(currentScore)}
+                </Text>
+              </View>
+              <View style={styles.faceBlock}>
+                <View style={[styles.faceFrame, styles.faceFrameAfter, { height: faceHeight }]}>
+                  <Image source={{ uri: photoUri }} style={styles.faceImage} resizeMode="cover" blurRadius={40} />
+                  <View style={[StyleSheet.absoluteFill, styles.faceLock]}>
+                    <View style={[styles.faceLockCircle, { backgroundColor: colors.card }]}>
+                      <IconSymbol name="lock.fill" size={16} color={POTENTIAL_GREEN} />
+                    </View>
+                  </View>
+                </View>
+                <Text style={[styles.heroScoreLabel, { color: POTENTIAL_GREEN }]}>
+                  {t('paywall.potential')} · {formatScore(potentialScore)}
+                </Text>
+              </View>
+            </View>
+          ) : currentScore && potentialScore ? (
             <View style={styles.heroScoreRow}>
               <View style={styles.heroScoreBlock}>
                 <Halo value={currentScore} max={10} size={haloSize} strokeWidth={6} color={colors.textSecondary}>
@@ -201,14 +232,17 @@ export default function PaywallScreen() {
           {weaknessCount > 0 && (
             <View style={styles.heroInsight}>
               <IconSymbol name="exclamationmark.triangle.fill" size={15} color={ALERT_RED} />
-              <Text style={styles.heroInsightText}>{t('paywall.weakPointsDetected', { count: weaknessCount })}</Text>
+              <Text style={styles.heroInsightText}>
+                {t(photoUri ? 'paywall.weakPointsShort' : 'paywall.weakPointsDetected', { count: weaknessCount })}
+              </Text>
             </View>
           )}
         </View>
 
         {/* Ce que tu debloques */}
         <View style={[styles.group, { backgroundColor: colors.card }]}>
-          {benefits.map((b, idx) => {
+          {/* Avec la photo avant / apres en haut, la ligne "visage ameliore" ferait doublon. */}
+          {benefits.filter((b) => !(photoUri && b.icon === 'sparkles')).map((b, idx) => {
             const isAlert = b.icon === 'exclamationmark.triangle.fill';
             return (
               <View
@@ -268,9 +302,11 @@ export default function PaywallScreen() {
                   </View>
                   <Text style={[styles.price, { color: colors.text }]}>{plan.price}</Text>
                   <Text style={[styles.period, { color: colors.textSecondary }]}>{plan.period}</Text>
-                  <Text style={[styles.planFeature, { color: colors.textSecondary }]} numberOfLines={1}>
-                    {plan.features[0]}
-                  </Text>
+                  {!compact && (
+                    <Text style={[styles.planFeature, { color: colors.textSecondary }]} numberOfLines={1}>
+                      {plan.features[0]}
+                    </Text>
+                  )}
                 </Pressable>
               );
             })}
@@ -294,7 +330,11 @@ export default function PaywallScreen() {
               <ActivityIndicator size="small" color="#FFFFFF" />
             ) : (
               <Text style={styles.ctaText}>
-                {selected === 'subscription' ? t('paywall.unlockUnlimited') : t('paywall.buy15Scans')}
+                {selected !== 'subscription'
+                  ? t('paywall.buy15Scans')
+                  : photoUri && potentialScore
+                    ? t('paywall.seeImprovedFace')
+                    : t('paywall.unlockUnlimited')}
               </Text>
             )}
           </Pressable>
@@ -376,6 +416,43 @@ const styles = StyleSheet.create({
   heroScoreLabel: {
     fontSize: 12,
     fontWeight: '600',
+  },
+  faceRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 12,
+    alignSelf: 'stretch',
+  },
+  faceBlock: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 5,
+  },
+  faceFrame: {
+    alignSelf: 'stretch',
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
+  faceFrameAfter: {
+    borderWidth: 2,
+    borderColor: POTENTIAL_GREEN,
+    backgroundColor: 'rgba(52, 199, 89, 0.12)',
+  },
+  faceImage: {
+    width: '100%',
+    height: '100%',
+  },
+  faceLock: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(52, 199, 89, 0.22)',
+  },
+  faceLockCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   heroArrow: {
     width: 34,

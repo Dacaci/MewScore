@@ -246,7 +246,14 @@
     "purchaseError": "Achat impossible",
     "purchaseErrorDesc": "Une erreur est survenue. Réessaie plus tard.",
     "generalError": "Erreur",
-    "offersUnavailable": "Les offres ne sont pas disponibles pour le moment. Vérifie ta connexion et réessaie."
+    "offersUnavailable": "Les offres ne sont pas disponibles pour le moment. Vérifie ta connexion et réessaie.",
+    "improvedFace": "Ton visage amélioré",
+    "improvedFaceDesc": "Vois ton potentiel",
+    "seeYourFaceAt": "Vois ton visage à {{score}}",
+    "today": "Aujourd’hui",
+    "seeImprovedFace": "Voir mon visage amélioré",
+    "weakPointsShort_one": "{{count}} problème détecté",
+    "weakPointsShort_other": "{{count}} problèmes détectés"
   },
   "onboarding": {
     "slides": [

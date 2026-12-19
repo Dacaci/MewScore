@@ -246,7 +246,14 @@
     "purchaseError": "Purchase failed",
     "purchaseErrorDesc": "An error occurred. Please try again later.",
     "generalError": "Error",
-    "offersUnavailable": "Offers are not available right now. Check your connection and try again."
+    "offersUnavailable": "Offers are not available right now. Check your connection and try again.",
+    "improvedFace": "Your improved face",
+    "improvedFaceDesc": "See your potential",
+    "seeYourFaceAt": "See your face at {{score}}",
+    "today": "Today",
+    "seeImprovedFace": "See my improved face",
+    "weakPointsShort_one": "{{count}} problem detected",
+    "weakPointsShort_other": "{{count}} problems detected"
   },
   "onboarding": {
     "slides": [

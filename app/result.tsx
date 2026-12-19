@@ -28,10 +28,20 @@ import { FaceProblemsMap } from '@/components/result/face-problems-map';
 import { ShareScoreButton } from '@/components/result/share-score';
 import { estimatePotential } from '@/utils/potential';
 import { collectProblems } from '@/utils/problems';
+import { ImprovedFaceCard } from '@/components/result/improved-face-card';
+import { generateImprovedFace } from '@/services/improved-face-service';
 import { SCORE_GREEN, softColor } from '@/utils/score-color';
 
 /** Photo de demonstration du mode apercu design (jamais en production). */
 const PREVIEW_PHOTO = require('@/assets/images/programmes/2symetrie.jpg');
+
+/** Adresse de la photo d'apercu (web : require renvoie deja une adresse ; mobile : on la resout). */
+function previewPhotoUri(): string | undefined {
+  const asset = PREVIEW_PHOTO as unknown;
+  if (typeof asset === 'string') return asset;
+  if (asset && typeof asset === 'object' && 'uri' in asset) return String((asset as { uri: string }).uri);
+  return Image.resolveAssetSource?.(PREVIEW_PHOTO)?.uri;
+}
 
 const ALERT_RED = '#FF3B30';
 
@@ -49,6 +59,9 @@ export default function ResultScreen() {
   const [revealReady, setRevealReady] = useState(false);
   const [expandedLooksmaxingIndex, setExpandedLooksmaxingIndex] = useState<number | null>(null);
   const hasAnalyzed = useRef(false);
+  // Visage ameliore (abonnes / rapport detaille) : genere en arriere-plan apres l'analyse.
+  const [improvedFace, setImprovedFace] = useState<string | null>(null);
+  const [improvedLoading, setImprovedLoading] = useState(false);
   const wasDetailedScan = useRef(false);
 
   useEffect(() => {
@@ -84,6 +97,23 @@ export default function ResultScreen() {
 
       if (analysisResult.success) {
         setResult(analysisResult.result);
+
+        if (shouldShowDetails) {
+          setImprovedLoading(true);
+          const improved = DESIGN_PREVIEW
+            ? new Promise<string | null>((resolve) =>
+                setTimeout(() => resolve(previewPhotoUri() ?? null), 1500),
+              )
+            : generateImprovedFace({
+                photoBase64,
+                gender: user?.gender,
+                problems: analysisResult.result.weaknesses ?? [],
+              });
+          improved.then((uri) => {
+            setImprovedFace(uri);
+            setImprovedLoading(false);
+          });
+        }
 
         if (userId && photoUri && !DESIGN_PREVIEW) {
           try {
@@ -279,8 +309,22 @@ export default function ResultScreen() {
         score: result ? String(result.pslRating) : undefined,
         weaknesses: String(weaknessCount),
         potential: potentialScore ? String(potentialScore) : undefined,
+        photoUri: photoUri || (DESIGN_PREVIEW ? previewPhotoUri() : undefined),
       },
     });
+
+  const improvedCard = (locked: boolean) =>
+    result && potentialScore && photoSource && (locked || improvedFace || improvedLoading) ? (
+      <ImprovedFaceCard
+        before={photoSource}
+        after={improvedFace}
+        score={result.pslRating}
+        potential={potentialScore}
+        locked={locked}
+        loading={improvedLoading}
+        onPress={locked ? openPaywall : undefined}
+      />
+    ) : null;
 
   // GRATUIT / INVITE : la revelation. La note est offerte, le detail est floute.
   if (!isDetailed && result) {
@@ -307,6 +351,7 @@ export default function ResultScreen() {
 
           <ProblemsAlert />
           {problemsMap(true)}
+          {improvedCard(true)}
 
           {potentialScore && (
             <Card style={styles.potentialCard}>
@@ -426,6 +471,7 @@ export default function ResultScreen() {
         {isDetailed ? (
           <>
             {problemsMap(false)}
+            {improvedCard(false)}
             {result?.detailedScores && (
               <ScoreGrid scores={result.detailedScores} />
             )}
