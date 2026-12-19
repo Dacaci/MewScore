@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { StyleSheet, View, Pressable, ActivityIndicator, Alert, ScrollView, Animated } from 'react-native';
+import { StyleSheet, View, Pressable, ActivityIndicator, Alert, Animated, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { useTranslation } from 'react-i18next';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -32,6 +32,10 @@ export default function PaywallScreen() {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const { userId, isGuest, refreshUserData } = useAuth();
+  // Petits ecrans : on resserre (cercles plus petits, avantages sans description) pour eviter tout scroll.
+  const { height: screenHeight } = useWindowDimensions();
+  const compact = screenHeight < 720;
+  const haloSize = compact ? 66 : 80;
 
   const [offering, setOffering] = useState<PaywallOffering | null>(null);
   const [offeringLoading, setOfferingLoading] = useState(true);
@@ -164,160 +168,136 @@ export default function PaywallScreen() {
         </View>
       </Pressable>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }, { scale: scaleAnim }] }}>
-          {/* Hero */}
-          {currentScore ? (
-            <View style={styles.heroSection}>
-              <ThemedText style={[styles.heroTitle, styles.heroTitleTop]}>
-                {potentialScore ? t('paywall.scoreCanGoUp') : t('paywall.unlockPotential')}
-              </ThemedText>
-              {potentialScore ? (
-                <View style={styles.heroScoreRow}>
-                  <View style={styles.heroScoreBlock}>
-                    <Halo value={currentScore} max={10} size={96} strokeWidth={7} color={colors.textSecondary}>
-                      <Text style={[styles.heroScoreValue, { color: colors.textSecondary }]}>{formatScore(currentScore)}</Text>
-                    </Halo>
-                    <Text style={[styles.heroScoreLabel, { color: colors.textSecondary }]}>{t('paywall.current')}</Text>
-                  </View>
-                  <View style={[styles.heroArrow, { backgroundColor: colors.tintSoft }]}>
-                    <IconSymbol name="arrow.right" size={20} color={colors.tint} />
-                  </View>
-                  <View style={styles.heroScoreBlock}>
-                    <Halo value={potentialScore} max={10} size={96} strokeWidth={7} color={POTENTIAL_GREEN} delay={500}>
-                      <Text style={[styles.heroScoreValue, { color: POTENTIAL_GREEN }]}>{formatScore(potentialScore)}</Text>
-                    </Halo>
-                    <Text style={[styles.heroScoreLabel, { color: POTENTIAL_GREEN }]}>{t('paywall.potential')}</Text>
-                  </View>
-                </View>
-              ) : (
-                <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>{t('paywall.personalizedPlan')}</Text>
-              )}
-              {weaknessCount > 0 && (
-                <View style={styles.heroInsight}>
-                  <IconSymbol name="exclamationmark.triangle.fill" size={16} color={ALERT_RED} />
-                  <Text style={styles.heroInsightText}>
-                    {t('paywall.weakPointsDetected', { count: weaknessCount })}
-                  </Text>
-                </View>
-              )}
+      {/* Tout tient sur un ecran : pas de scroll, les prix sont toujours visibles. */}
+      <Animated.View
+        style={[styles.body, { opacity: fadeAnim, transform: [{ translateY: slideAnim }, { scale: scaleAnim }] }]}
+      >
+        {/* Hero */}
+        <View style={styles.heroSection}>
+          <ThemedText style={[styles.heroTitle, compact && styles.heroTitleCompact]}>
+            {potentialScore ? t('paywall.scoreCanGoUp') : t('paywall.unlockPotential')}
+          </ThemedText>
+          {currentScore && potentialScore ? (
+            <View style={styles.heroScoreRow}>
+              <View style={styles.heroScoreBlock}>
+                <Halo value={currentScore} max={10} size={haloSize} strokeWidth={6} color={colors.textSecondary}>
+                  <Text style={[styles.heroScoreValue, { color: colors.textSecondary }]}>{formatScore(currentScore)}</Text>
+                </Halo>
+                <Text style={[styles.heroScoreLabel, { color: colors.textSecondary }]}>{t('paywall.current')}</Text>
+              </View>
+              <View style={[styles.heroArrow, { backgroundColor: colors.tintSoft }]}>
+                <IconSymbol name="arrow.right" size={18} color={colors.tint} />
+              </View>
+              <View style={styles.heroScoreBlock}>
+                <Halo value={potentialScore} max={10} size={haloSize} strokeWidth={6} color={POTENTIAL_GREEN} delay={500}>
+                  <Text style={[styles.heroScoreValue, { color: POTENTIAL_GREEN }]}>{formatScore(potentialScore)}</Text>
+                </Halo>
+                <Text style={[styles.heroScoreLabel, { color: POTENTIAL_GREEN }]}>{t('paywall.potential')}</Text>
+              </View>
             </View>
           ) : (
-            <View style={styles.heroSection}>
-              <Halo value={7.5} max={10} size={96} />
-              <ThemedText style={styles.heroTitle}>{t('paywall.unlockPotential')}</ThemedText>
-              <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>{t('paywall.personalizedPlan')}</Text>
+            <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>{t('paywall.personalizedPlan')}</Text>
+          )}
+          {weaknessCount > 0 && (
+            <View style={styles.heroInsight}>
+              <IconSymbol name="exclamationmark.triangle.fill" size={15} color={ALERT_RED} />
+              <Text style={styles.heroInsightText}>{t('paywall.weakPointsDetected', { count: weaknessCount })}</Text>
             </View>
           )}
+        </View>
 
-          {/* Ce que tu debloques */}
-          <View style={[styles.group, { backgroundColor: colors.card }]}>
-            {benefits.map((b, idx) => (
+        {/* Ce que tu debloques */}
+        <View style={[styles.group, { backgroundColor: colors.card }]}>
+          {benefits.map((b, idx) => {
+            const isAlert = b.icon === 'exclamationmark.triangle.fill';
+            return (
               <View
                 key={b.title}
                 style={[
                   styles.benefitRow,
+                  compact && styles.benefitRowCompact,
                   idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
                 ]}
               >
                 {/* Rouge reserve aux problemes : l'alerte "facteurs limitants" est rouge. */}
-                <View
+                <View style={[styles.benefitIcon, { backgroundColor: isAlert ? 'rgba(255, 59, 48, 0.12)' : colors.tintSoft }]}>
+                  <IconSymbol name={b.icon} size={15} color={isAlert ? ALERT_RED : colors.tint} />
+                </View>
+                <Text style={[styles.benefitTitle, { color: colors.text }]} numberOfLines={1}>
+                  {b.title}
+                  {!compact && <Text style={[styles.benefitDesc, { color: colors.textSecondary }]}>{`  ${b.desc}`}</Text>}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+
+        {/* Offres, cote a cote */}
+        {offeringLoading ? (
+          <View style={styles.loadingOffers}>
+            <ActivityIndicator size="large" color={colors.tint} />
+          </View>
+        ) : (
+          <View style={styles.plans}>
+            {plans.map((plan) => {
+              const isSelected = selected === plan.id;
+              return (
+                <Pressable
+                  key={plan.id}
+                  onPress={() => setSelected(plan.id)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: isSelected }}
                   style={[
-                    styles.benefitIcon,
-                    { backgroundColor: b.icon === 'exclamationmark.triangle.fill' ? 'rgba(255, 59, 48, 0.12)' : colors.tintSoft },
+                    styles.planCard,
+                    {
+                      backgroundColor: isSelected ? colors.tintSoft : colors.card,
+                      borderColor: isSelected ? colors.tint : 'transparent',
+                    },
                   ]}
                 >
-                  <IconSymbol
-                    name={b.icon}
-                    size={18}
-                    color={b.icon === 'exclamationmark.triangle.fill' ? ALERT_RED : colors.tint}
-                  />
-                </View>
-                <View style={styles.benefitText}>
-                  <Text style={[styles.benefitTitle, { color: colors.text }]}>{b.title}</Text>
-                  <Text style={[styles.benefitDesc, { color: colors.textSecondary }]}>{b.desc}</Text>
-                </View>
-              </View>
-            ))}
-          </View>
-
-          {/* Offres */}
-          {offeringLoading ? (
-            <View style={styles.loadingOffers}>
-              <ActivityIndicator size="large" color={colors.tint} />
-            </View>
-          ) : (
-            <View style={styles.plans}>
-              {plans.map((plan) => {
-                const isSelected = selected === plan.id;
-                return (
-                  <Pressable
-                    key={plan.id}
-                    onPress={() => setSelected(plan.id)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: isSelected }}
-                    style={[
-                      styles.planCard,
-                      { backgroundColor: colors.card, borderColor: isSelected ? colors.tint : 'transparent' },
-                    ]}
-                  >
-                    <View style={styles.planHeader}>
-                      <View style={[styles.radio, { borderColor: isSelected ? colors.tint : colors.border }]}>
-                        {isSelected && <View style={[styles.radioInner, { backgroundColor: colors.tint }]} />}
-                      </View>
-                      <View style={styles.planTitleBlock}>
-                        <View style={styles.planTitleRow}>
-                          <Text style={[styles.planTitle, { color: colors.text }]}>{plan.title}</Text>
-                          {plan.badge && (
-                            <View style={[styles.badge, { backgroundColor: colors.tint }]}>
-                              <Text style={styles.badgeText}>{plan.badge}</Text>
-                            </View>
-                          )}
-                        </View>
-                      </View>
-                      <View style={styles.priceBlock}>
-                        <Text style={[styles.price, { color: colors.text }]}>{plan.price}</Text>
-                        <Text style={[styles.period, { color: colors.textSecondary }]}>{plan.period}</Text>
-                      </View>
+                  {plan.badge && (
+                    <View style={[styles.badge, { backgroundColor: colors.tint }]}>
+                      <Text style={styles.badgeText}>{plan.badge}</Text>
                     </View>
-                    {isSelected && (
-                      <View style={styles.planFeatures}>
-                        {plan.features.map((f) => (
-                          <View key={f} style={styles.featureRow}>
-                            <IconSymbol name="checkmark" size={14} color={colors.tint} />
-                            <Text style={[styles.featureText, { color: colors.textSecondary }]}>{f}</Text>
-                          </View>
-                        ))}
-                      </View>
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
-        </Animated.View>
-      </ScrollView>
+                  )}
+                  <View style={styles.planTop}>
+                    <Text style={[styles.planTitle, { color: colors.text }]} numberOfLines={2}>{plan.title}</Text>
+                    <View style={[styles.radio, { borderColor: isSelected ? colors.tint : colors.border }]}>
+                      {isSelected && <View style={[styles.radioInner, { backgroundColor: colors.tint }]} />}
+                    </View>
+                  </View>
+                  <Text style={[styles.price, { color: colors.text }]}>{plan.price}</Text>
+                  <Text style={[styles.period, { color: colors.textSecondary }]}>{plan.period}</Text>
+                  <Text style={[styles.planFeature, { color: colors.textSecondary }]} numberOfLines={1}>
+                    {plan.features[0]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </Animated.View>
 
-      {/* CTA fixe */}
-      <View style={[styles.stickyActions, { backgroundColor: colors.background }]}>
+      {/* CTA */}
+      <View style={styles.stickyActions}>
         <Animated.View style={{ width: '100%', transform: [{ scale: pulseAnim }] }}>
-        <Pressable
-          style={({ pressed }) => [
-            styles.ctaButton,
-            { backgroundColor: colors.tint, opacity: loading || offeringLoading ? 0.5 : pressed ? 0.85 : 1 },
-          ]}
-          onPress={handlePurchase}
-          disabled={loading || !selected || offeringLoading}
-          accessibilityRole="button"
-        >
-          {loading ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <Text style={styles.ctaText}>
-              {selected === 'subscription' ? t('paywall.unlockUnlimited') : t('paywall.buy15Scans')}
-            </Text>
-          )}
-        </Pressable>
+          <Pressable
+            style={({ pressed }) => [
+              styles.ctaButton,
+              { backgroundColor: colors.tint, opacity: loading || offeringLoading ? 0.5 : pressed ? 0.85 : 1 },
+            ]}
+            onPress={handlePurchase}
+            disabled={loading || !selected || offeringLoading}
+            accessibilityRole="button"
+          >
+            {loading ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Text style={styles.ctaText}>
+                {selected === 'subscription' ? t('paywall.unlockUnlimited') : t('paywall.buy15Scans')}
+              </Text>
+            )}
+          </Pressable>
         </Animated.View>
         <Text style={[styles.trustText, { color: colors.textSecondary }]}>
           {selected === 'subscription'
@@ -338,7 +318,7 @@ const styles = StyleSheet.create({
   },
   closeButton: {
     position: 'absolute',
-    top: 56,
+    top: 48,
     right: 20,
     zIndex: 10,
   },
@@ -349,68 +329,61 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scrollContent: {
-    paddingTop: Layout.screenPaddingTop,
+  body: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: 14,
+    paddingTop: 56,
     paddingHorizontal: Layout.screenPaddingHorizontal - 4,
-    paddingBottom: 24,
   },
   heroSection: {
     alignItems: 'center',
-    marginBottom: 28,
-  },
-  heroHaloValue: {
-    fontSize: 34,
-    fontWeight: '600',
-    letterSpacing: -1,
   },
   heroTitle: {
-    fontSize: 28,
-    lineHeight: 34,
+    fontSize: 26,
+    lineHeight: 32,
     fontWeight: '700',
     letterSpacing: -0.7,
     textAlign: 'center',
-    marginTop: 20,
+  },
+  heroTitleCompact: {
+    fontSize: 23,
+    lineHeight: 28,
   },
   heroSubtitle: {
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 15,
+    lineHeight: 21,
     textAlign: 'center',
-    marginTop: 8,
+    marginTop: 6,
     paddingHorizontal: 12,
-  },
-  heroPotential: {
-    fontWeight: '600',
-  },
-  heroTitleTop: {
-    marginTop: 8,
   },
   heroScoreRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 18,
-    marginTop: 20,
+    gap: 16,
+    marginTop: 12,
   },
   heroScoreBlock: {
     alignItems: 'center',
-    gap: 8,
+    gap: 4,
   },
   heroScoreValue: {
-    fontSize: 26,
+    fontSize: 22,
     fontWeight: '700',
-    letterSpacing: -0.8,
+    letterSpacing: -0.6,
   },
   heroScoreLabel: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
   },
   heroArrow: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 24,
+    marginBottom: 18,
   },
   heroInsight: {
     flexDirection: 'row',
@@ -418,99 +391,95 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignSelf: 'stretch',
     gap: 8,
-    marginTop: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 14,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
     backgroundColor: 'rgba(255, 59, 48, 0.10)',
-  },
-  heroDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
   },
   heroInsightText: {
     color: ALERT_RED,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
     flexShrink: 1,
     textAlign: 'center',
   },
   group: {
-    borderRadius: 18,
-    paddingHorizontal: 16,
-    marginBottom: 20,
+    borderRadius: 16,
+    paddingHorizontal: 14,
   },
   benefitRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    paddingVertical: 14,
+    gap: 12,
+    paddingVertical: 10,
+  },
+  benefitRowCompact: {
+    paddingVertical: 7,
   },
   benefitIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
+    width: 28,
+    height: 28,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  benefitText: {
-    flex: 1,
-  },
   benefitTitle: {
-    fontSize: 16,
+    flex: 1,
+    fontSize: 15,
     fontWeight: '600',
     letterSpacing: -0.2,
   },
   benefitDesc: {
-    fontSize: 14,
-    marginTop: 1,
+    fontSize: 13,
+    fontWeight: '400',
   },
   loadingOffers: {
-    paddingVertical: 32,
+    height: 116,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   plans: {
+    flexDirection: 'row',
     gap: 10,
   },
   planCard: {
-    borderRadius: 18,
+    flex: 1,
+    borderRadius: 16,
     borderWidth: 2,
-    padding: 16,
+    paddingHorizontal: 12,
+    paddingTop: 14,
+    paddingBottom: 12,
   },
-  planHeader: {
+  planTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  planTitle: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    letterSpacing: -0.2,
   },
   radio: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   radioInner: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-  },
-  planTitleBlock: {
-    flex: 1,
-  },
-  planTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  planTitle: {
-    fontSize: 17,
-    fontWeight: '600',
-    letterSpacing: -0.3,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
   },
   badge: {
+    position: 'absolute',
+    top: -10,
+    left: 10,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -518,38 +487,25 @@ const styles = StyleSheet.create({
   badgeText: {
     color: '#FFFFFF',
     fontSize: 11,
-    fontWeight: '600',
-  },
-  priceBlock: {
-    alignItems: 'flex-end',
+    fontWeight: '700',
   },
   price: {
-    fontSize: 18,
+    marginTop: 8,
+    fontSize: 22,
     fontWeight: '700',
-    letterSpacing: -0.4,
+    letterSpacing: -0.6,
   },
   period: {
     fontSize: 12,
-    marginTop: 1,
   },
-  planFeatures: {
-    marginTop: 12,
-    marginLeft: 34,
-    gap: 6,
-  },
-  featureRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  featureText: {
-    fontSize: 14,
-    flex: 1,
+  planFeature: {
+    marginTop: 6,
+    fontSize: 12,
   },
   stickyActions: {
     paddingHorizontal: Layout.screenPaddingHorizontal - 4,
-    paddingTop: 12,
-    paddingBottom: 28,
+    paddingTop: 14,
+    paddingBottom: 20,
     alignItems: 'center',
   },
   ctaButton: {
@@ -567,10 +523,10 @@ const styles = StyleSheet.create({
   },
   trustText: {
     fontSize: 12,
-    marginTop: 10,
+    marginTop: 8,
   },
   laterButton: {
-    paddingVertical: 8,
+    paddingVertical: 6,
     marginTop: 2,
   },
   laterText: {

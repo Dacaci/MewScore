@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
 import { Card } from '@/components/ui/card';
+import { HiddenText } from '@/components/ui/hidden-text';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Text } from '@/components/ui/text';
 import { Colors, HALO } from '@/constants/theme';
@@ -129,17 +130,18 @@ export function ProgramCard({
                 {done && <IconSymbol name="checkmark" size={14} color="#FFFFFF" />}
               </View>
             )}
-            <Text
-              style={[
-                styles.taskText,
-                { color: done ? colors.textSecondary : colors.text },
-                done && styles.taskDone,
-                locked && styles.taskBlurred,
-              ]}
-              numberOfLines={2}
-            >
-              {task.label}
-            </Text>
+            {locked ? (
+              <View style={styles.taskText}>
+                <HiddenText text={task.label} />
+              </View>
+            ) : (
+              <Text
+                style={[styles.taskText, { color: done ? colors.textSecondary : colors.text }, done && styles.taskDone]}
+                numberOfLines={2}
+              >
+                {task.label}
+              </Text>
+            )}
           </Pressable>
         );
       })}
@@ -249,12 +251,6 @@ const styles = StyleSheet.create({
   },
   taskDone: {
     textDecorationLine: 'line-through',
-  },
-  taskBlurred: {
-    color: 'transparent',
-    textShadowColor: 'rgba(29, 29, 31, 0.5)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 8,
   },
   unlock: {
     flexDirection: 'row',

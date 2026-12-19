@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 
 import { Card } from '@/components/ui/card';
+import { HiddenText } from '@/components/ui/hidden-text';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Text } from '@/components/ui/text';
 import { isPreviewCapture } from '@/config/design-preview';
@@ -21,7 +22,7 @@ import { SCORE_RED } from '@/utils/score-color';
 const ASPECT = 1.15;
 /** Hauteur de photo autour du visage (en nombre de hauteurs de visage). */
 const FACE_ZOOM = 1.9;
-const MAX_MARKERS = 4;
+const MAX_MARKERS = 6;
 
 /**
  * La photo de l'utilisateur avec ses problemes poses dessus (points rouges).
@@ -107,9 +108,15 @@ export function FaceProblemsMap({
               <View style={styles.listIndex}>
                 <Text style={styles.listIndexText}>{i + 1}</Text>
               </View>
-              <Text style={[styles.listText, { color: colors.text }, locked && styles.listTextBlurred]} numberOfLines={1}>
-                {p.label}
-              </Text>
+              {locked ? (
+                <View style={styles.listHidden}>
+                  <HiddenText text={p.label} />
+                </View>
+              ) : (
+                <Text style={[styles.listText, { color: colors.text }]} numberOfLines={1}>
+                  {p.label}
+                </Text>
+              )}
               {locked && <IconSymbol name="lock.fill" size={13} color={colors.textSecondary} />}
             </View>
           ))}
@@ -235,10 +242,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '500',
   },
-  listTextBlurred: {
-    color: 'transparent',
-    textShadowColor: 'rgba(29, 29, 31, 0.55)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 8,
+  listHidden: {
+    flex: 1,
   },
 });

@@ -3,6 +3,7 @@ import { View, StyleSheet, Pressable, Platform } from 'react-native';
 import { BlurView } from 'expo-blur';
 
 import { Card } from '@/components/ui/card';
+import { HiddenText } from '@/components/ui/hidden-text';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Text } from '@/components/ui/text';
 import { Colors } from '@/constants/theme';
@@ -52,6 +53,22 @@ export function ScoreGrid({ scores, locked = false, onUnlockPress }: ScoreGridPr
       return { ...z, value, potential: zonePotential(value, z.improvable) };
     })
     .sort((a, b) => a.value - b.value);
+
+  /** Ligne verrouillee : ni nom ni note reels, seulement des formes grises (rien a lire sous le flou). */
+  const renderHiddenRow = (index: number) => (
+    <View
+      key={`hidden-${index}`}
+      style={[styles.row, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
+    >
+      <View style={styles.rowHeader}>
+        <HiddenText text={index % 2 ? 'Pommettes' : 'Harmonie du visage'} />
+        <HiddenText text="0,0" />
+      </View>
+      <View style={[styles.track, { backgroundColor: colors.backgroundSecondary }]}>
+        <View style={[styles.fill, { width: `${45 + ((index * 17) % 35)}%`, backgroundColor: colors.border }]} />
+      </View>
+    </View>
+  );
 
   const renderRow = (row: (typeof rows)[number], index: number) => {
     const color = scoreColor(row.value, 100);
@@ -109,7 +126,7 @@ export function ScoreGrid({ scores, locked = false, onUnlockPress }: ScoreGridPr
       {hidden.length > 0 && (
         <Pressable onPress={onUnlockPress} accessibilityRole="button" accessibilityLabel="Débloquer toutes les zones">
           <View style={styles.lockedArea}>
-            {hidden.map((row, i) => renderRow(row, i + FREE_VISIBLE))}
+            {hidden.map((_, i) => renderHiddenRow(i + FREE_VISIBLE))}
             <BlurView
               intensity={Platform.OS === 'android' ? 24 : 30}
               tint={colorScheme === 'dark' ? 'dark' : 'light'}

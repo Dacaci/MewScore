@@ -116,11 +116,14 @@ INSTRUCTIONS:
    - Peu de cernes = regard frais
    - Sois specifique et valorisant
 
-2. POINTS FAIBLES (2-4): Identifie honnetement les axes d'amelioration:
-   - Cernes > 50 = fatigue visible
-   - Acne > 40 = peau a traiter
-   - Taches > 40 = hyperpigmentation
-   - Score beaute < 60 = proportions a optimiser
+2. POINTS FAIBLES (4-5, jamais moins de 3): Identifie honnetement les axes d'amelioration, meme sur un beau visage il y a toujours des details a travailler:
+   - Cernes > 30 = fatigue visible
+   - Acne > 20 = imperfections a traiter
+   - Taches > 25 = hyperpigmentation
+   - Sante de la peau < 70 = grain de peau / teint terne
+   - Score beaute < 70 = proportions a optimiser
+   - Metriques faciales sous l'ideal (machoire, symetrie, sourcils, pommettes...) = a travailler
+   - Chaque point: 2 a 5 mots, nomme la zone du visage (ex. "Cernes marques", "Machoire peu definie")
 
 3. CONSEILS PERSONNALISES (5-8): Ultra-specifiques et actionnables:
 
@@ -174,7 +177,7 @@ REGLES:
 Reponds UNIQUEMENT avec ce JSON valide (sans accents dans les chaines):
 {
   "strengths": ["point fort 1", "point fort 2", "point fort 3"],
-  "weaknesses": ["point faible 1", "point faible 2"],
+  "weaknesses": ["point faible 1", "point faible 2", "point faible 3", "point faible 4"],
   "improvements": ["conseil 1", "conseil 2", "conseil 3", "conseil 4", "conseil 5"],
   "summary": "Resume expert en 2-3 phrases.",
   "looksmaxingTips": [

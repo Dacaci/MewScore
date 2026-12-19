@@ -131,13 +131,13 @@ function identifyWeaknessesBasic(attributes: FacePPAttributes): string[] {
   const { beauty, skinstatus } = attributes;
   const beautyAvg = (beauty.female_score + beauty.male_score) / 2;
 
-  if (skinstatus.dark_circle >= 50) weaknesses.push('Cernes visibles');
-  if (skinstatus.acne >= 40) weaknesses.push('Acne a traiter');
-  if (skinstatus.stain >= 40) weaknesses.push('Taches et hyperpigmentation');
-  if (skinstatus.health <= 50) weaknesses.push('Qualité de peau à améliorer');
-  if (beautyAvg < 60) weaknesses.push('Proportions faciales a optimiser');
+  if (skinstatus.dark_circle >= 30) weaknesses.push('Cernes visibles');
+  if (skinstatus.acne >= 20) weaknesses.push('Imperfections à traiter');
+  if (skinstatus.stain >= 25) weaknesses.push('Taches et hyperpigmentation');
+  if (skinstatus.health <= 70) weaknesses.push('Qualité de peau à améliorer');
+  if (beautyAvg < 70) weaknesses.push('Proportions faciales à optimiser');
 
-  return weaknesses.slice(0, 4);
+  return weaknesses.slice(0, 5);
 }
 
 /** Conseils looksmaxing généraux si Gemini ne renvoie rien. */

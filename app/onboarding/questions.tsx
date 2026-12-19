@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
@@ -63,6 +64,11 @@ const TITLES: Record<number, { title: string; subtitle: string }> = {
   },
 };
 
+/** Petit retour tactile quand on coche une case. */
+function tick() {
+  if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+}
+
 /** Duree d'affichage de chaque ligne du chargement personnalise. */
 const PREPARE_LINE_MS = 900;
 
@@ -85,20 +91,16 @@ export default function OnboardingQuestions() {
     else router.back();
   };
 
+  /** Toucher une case la coche seulement : on avance avec le bouton Continuer. */
   const onSelect = (value: string | number) => {
-    if (step === STEP_GENDER) {
-      setGender(value as Exclude<Gender, null>);
-      setStep(STEP_AGE);
-    } else if (step === STEP_AGE) {
-      setAge(value as number);
-      setStep(STEP_GOAL);
-    } else if (step === STEP_GOAL) {
-      setGoal(value as Exclude<Goal, null>);
-      setStep(STEP_FACTS);
-    }
+    tick();
+    if (step === STEP_GENDER) setGender(value as Exclude<Gender, null>);
+    else if (step === STEP_AGE) setAge(value as number);
+    else if (step === STEP_GOAL) setGoal(value as Exclude<Goal, null>);
   };
 
   const toggleConcern = (value: Concern) => {
+    tick();
     setConcerns(data.concerns.includes(value) ? data.concerns.filter((c) => c !== value) : [...data.concerns, value]);
   };
 
@@ -180,9 +182,9 @@ export default function OnboardingQuestions() {
                     style={({ pressed }) => [
                       styles.option,
                       {
-                        backgroundColor: colors.card,
+                        backgroundColor: isSelected ? colors.tintSoft : colors.card,
                         borderColor: isSelected ? colors.tint : 'transparent',
-                        opacity: pressed ? 0.7 : 1,
+                        transform: [{ scale: pressed ? 0.98 : 1 }],
                       },
                     ]}
                   >
@@ -215,38 +217,54 @@ export default function OnboardingQuestions() {
         </View>
       ) : (
         <View style={styles.content}>
-          <Text style={[styles.title, { color: colors.text }]}>{TITLES[step].title}</Text>
-          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{TITLES[step].subtitle}</Text>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+            <Text style={[styles.title, { color: colors.text }]}>{TITLES[step].title}</Text>
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{TITLES[step].subtitle}</Text>
 
-          <View style={styles.options}>
-            {options.map((option) => {
-              const isSelected = selectedValue === option.value;
-              return (
-                <Pressable
-                  key={String(option.value)}
-                  onPress={() => onSelect(option.value)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected }}
-                  style={({ pressed }) => [
-                    styles.option,
-                    {
-                      backgroundColor: colors.card,
-                      borderColor: isSelected ? colors.tint : 'transparent',
-                      opacity: pressed ? 0.7 : 1,
-                    },
-                  ]}
-                >
-                  <View style={styles.optionText}>
-                    <Text style={[styles.optionLabel, { color: colors.text }]}>{option.label}</Text>
-                    {option.hint ? (
-                      <Text style={[styles.optionHint, { color: colors.textSecondary }]}>{option.hint}</Text>
-                    ) : null}
-                  </View>
-                  <IconSymbol name="chevron.right" size={18} color={isSelected ? colors.tint : colors.textSecondary} />
-                </Pressable>
-              );
-            })}
-          </View>
+            <View style={styles.options}>
+              {options.map((option) => {
+                const isSelected = selectedValue === option.value;
+                return (
+                  <Pressable
+                    key={String(option.value)}
+                    onPress={() => onSelect(option.value)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: isSelected }}
+                    style={({ pressed }) => [
+                      styles.option,
+                      {
+                        backgroundColor: isSelected ? colors.tintSoft : colors.card,
+                        borderColor: isSelected ? colors.tint : 'transparent',
+                        transform: [{ scale: pressed ? 0.98 : 1 }],
+                      },
+                    ]}
+                  >
+                    <View style={styles.optionText}>
+                      <Text style={[styles.optionLabel, { color: colors.text }]}>{option.label}</Text>
+                      {option.hint ? (
+                        <Text style={[styles.optionHint, { color: colors.textSecondary }]}>{option.hint}</Text>
+                      ) : null}
+                    </View>
+                    <View
+                      style={[
+                        styles.checkbox,
+                        isSelected
+                          ? { backgroundColor: colors.tint, borderColor: colors.tint }
+                          : { borderColor: colors.border },
+                      ]}
+                    >
+                      {isSelected && <IconSymbol name="checkmark" size={14} color="#FFFFFF" />}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </ScrollView>
+          <Button
+            title="Continuer"
+            disabled={selectedValue == null}
+            onPress={() => setStep(step + 1)}
+          />
         </View>
       )}
     </View>

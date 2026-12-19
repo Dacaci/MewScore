@@ -27,6 +27,7 @@ import { AnalysisLoading } from '@/components/result/analysis-loading';
 import { FaceProblemsMap } from '@/components/result/face-problems-map';
 import { ShareScoreButton } from '@/components/result/share-score';
 import { estimatePotential } from '@/utils/potential';
+import { collectProblems } from '@/utils/problems';
 import { SCORE_GREEN, softColor } from '@/utils/score-color';
 
 /** Photo de demonstration du mode apercu design (jamais en production). */
@@ -145,9 +146,11 @@ export default function ResultScreen() {
     );
   }, [result?.rawData, result?.pslRating, result?.tier, result?.landmarkMetrics, user?.gender, user?.age]);
 
-  const displayWeaknesses = (result?.weaknesses && result.weaknesses.length > 0)
-    ? result.weaknesses
-    : (looksmax?.failos ?? []);
+  // Problemes de toutes les sources (analyse, metriques, zones faibles), sans doublon, 3 a 6.
+  const displayWeaknesses = useMemo(
+    () => (result ? collectProblems([result.weaknesses, looksmax?.failos], result.detailedScores) : []),
+    [result, looksmax?.failos],
+  );
 
   /** Potentiel : celui de l'analyse s'il est calcule, sinon +1,5 (moyenne annoncee), plafonne a 10. */
   const potentialScore = result ? estimatePotential(result.pslRating, looksmax?.potentialPSL) : null;

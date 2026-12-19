@@ -28,7 +28,7 @@ export default function OnboardingWelcome() {
           <Text style={[styles.heroScore, { color: colors.text }]}>7,8</Text>
         </Halo>
         <Text style={[styles.brand, { color: colors.textSecondary }]}>BeautyScore</Text>
-        <Text style={[styles.title, { color: colors.text }]}>La beauté, mesurée.</Text>
+        <Text style={[styles.title, { color: colors.text }]}>Découvre ta note de beauté.</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
           Scanne ton visage et découvre ta note. Sans inscription.
         </Text>
