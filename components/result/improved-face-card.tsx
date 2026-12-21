@@ -46,7 +46,7 @@ export function ImprovedFaceCard({
         <View style={styles.row}>
           <View style={styles.side}>
             <View style={[styles.frame, { backgroundColor: colors.backgroundSecondary }]}>
-              <Image source={before} style={styles.image} resizeMode="cover" />
+              <Image source={before} style={styles.zoomed} resizeMode="cover" />
             </View>
             <Text style={[styles.caption, { color: colors.textSecondary }]}>Aujourd’hui · {formatScore(score)}</Text>
           </View>
@@ -65,7 +65,7 @@ export function ImprovedFaceCard({
                   </View>
                 </>
               ) : after ? (
-                <Image source={{ uri: after }} style={styles.image} resizeMode="cover" />
+                <Image source={{ uri: after }} style={styles.zoomed} resizeMode="cover" />
               ) : loading ? (
                 <View style={[StyleSheet.absoluteFill, styles.center]}>
                   <ActivityIndicator color={SCORE_GREEN} />
@@ -122,6 +122,15 @@ const styles = StyleSheet.create({
   image: {
     width: '100%',
     height: '100%',
+  },
+  /* Cadrage un peu plus serre, le meme sur les deux photos : il retire aussi la marque
+     que Google ajoute dans le coin bas droit des images creees. */
+  zoomed: {
+    position: 'absolute',
+    top: 0,
+    left: '-12.5%',
+    width: '125%',
+    height: '125%',
   },
   center: {
     alignItems: 'center',
