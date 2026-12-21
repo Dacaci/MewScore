@@ -9,11 +9,13 @@ import type { PhotoScores } from '@/services/score-mapping-service';
 
 // gemini-2.0-flash a ete arrete par Google le 1er juin 2026 : remplacant officiel = gemini-3.6-flash.
 const GEMINI_MODEL = 'gemini-3.6-flash';
-const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+/** Modele rapide : prend le relais quand le principal est surcharge. */
+const GEMINI_FAST_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
-// Les modeles Gemini 3 "reflechissent" avant de repondre : on laisse plus de marge.
-const REQUEST_TIMEOUT_MS = 45_000;
-const MAX_RETRIES = 1;
+const REQUEST_TIMEOUT_MS = 25_000;
+/** Sans reponse du modele principal apres ce delai, le modele rapide est lance en parallele. */
+const FAST_MODEL_DELAY_MS = 8_000;
 
 export interface GeminiAnalysisInput {
   gender: UserGender | null | undefined;
@@ -110,8 +112,11 @@ export async function analyzeWithGemini(input: GeminiAnalysisInput): Promise<Gem
     return null;
   }
 
-  const doRequest = async (withPhoto: boolean): Promise<GeminiAnalysisResult | null> => {
-    const controller = new AbortController();
+  const doRequest = async (
+    model: string,
+    withPhoto: boolean,
+    controller: AbortController,
+  ): Promise<GeminiAnalysisResult | null> => {
     const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
     try {
@@ -119,7 +124,7 @@ export async function analyzeWithGemini(input: GeminiAnalysisInput): Promise<Gem
       const parts = withPhoto
         ? [{ inline_data: { mime_type: 'image/jpeg', data: input.photoBase64 } }, { text: prompt }]
         : [{ text: prompt }];
-      const response = await fetch(`${GEMINI_API_URL}?key=${API_KEY}`, {
+      const response = await fetch(`${GEMINI_API_BASE}/${model}:generateContent?key=${API_KEY}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -133,7 +138,6 @@ export async function analyzeWithGemini(input: GeminiAnalysisInput): Promise<Gem
         }),
         signal: controller.signal,
       });
-      clearTimeout(timeoutId);
 
       if (response.status === 429) {
         console.warn('[Gemini] Rate limit (429), quota depasse - reessayer plus tard');
@@ -199,7 +203,7 @@ export async function analyzeWithGemini(input: GeminiAnalysisInput): Promise<Gem
     } catch (err) {
       if (err instanceof Error) {
         if (err.name === 'AbortError') {
-          console.warn('[Gemini] Timeout (' + (REQUEST_TIMEOUT_MS / 1000) + 's), pas de reponse');
+          console.warn('[Gemini]', model, 'interrompu (trop lent ou deja remplace)');
         } else if (err instanceof SyntaxError) {
           console.warn('[Gemini] Reponse JSON invalide:', err.message);
         } else {
@@ -209,20 +213,34 @@ export async function analyzeWithGemini(input: GeminiAnalysisInput): Promise<Gem
         console.warn('[Gemini] Erreur inconnue:', err);
       }
       return null;
+    } finally {
+      clearTimeout(timeoutId);
     }
   };
 
-  try {
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      // Deuxieme essai sans la photo : la redaction reste possible meme si l'image a ete refusee.
-      const result = await doRequest(!!input.photoBase64 && attempt === 0);
-      if (result !== null) return result;
-      if (attempt < MAX_RETRIES) await new Promise((r) => setTimeout(r, 1500));
-    }
-  } catch (err) {
-    console.error('[Gemini] Erreur inattendue:', err);
-  }
-  return null;
+  const hasPhoto = Boolean(input.photoBase64);
+  const main = new AbortController();
+  const fast = new AbortController();
+
+  // La premiere bonne reponse gagne ; l'autre demande est arretee.
+  const mainAnswer = doRequest(GEMINI_MODEL, hasPhoto, main);
+  let delayId: ReturnType<typeof setTimeout> | undefined;
+  const wait = new Promise<void>((resolve) => {
+    delayId = setTimeout(resolve, FAST_MODEL_DELAY_MS);
+  });
+
+  const early = await Promise.race([mainAnswer, wait.then(() => undefined)]);
+  clearTimeout(delayId);
+  if (early) return early;
+
+  const fastAnswer = doRequest(GEMINI_FAST_MODEL, hasPhoto, fast);
+  const first = await Promise.race([
+    mainAnswer.then((result) => result ?? fastAnswer),
+    fastAnswer.then((result) => result ?? mainAnswer),
+  ]);
+  main.abort();
+  fast.abort();
+  return first;
 }
 
 export function isGeminiConfigured(): boolean {
