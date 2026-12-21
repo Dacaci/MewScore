@@ -127,8 +127,8 @@ export default function PaywallScreen() {
     router.back();
   };
 
-  const subscriptionPrice = offering?.subscriptionPackage?.priceString ?? '4,99 €';
-  const packPrice = offering?.packPackage?.priceString ?? '14,99 €';
+  const subscriptionPrice = offering?.subscriptionPackage?.priceString ?? '5,99 €';
+  const packPrice = offering?.packPackage?.priceString ?? '9,90 €';
 
   const benefits: { icon: string; title: string; desc: string }[] = [
     { icon: 'exclamationmark.triangle.fill', title: t('paywall.limitingFactors'), desc: t('paywall.limitingFactorsDesc') },
