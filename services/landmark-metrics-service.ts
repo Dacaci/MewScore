@@ -1,4 +1,14 @@
-import type { FacePPLandmark, LandmarkPoint, LandmarkMetrics } from '@/types/firebase';
+import type { FacePPHeadPose, FacePPLandmark, LandmarkPoint, LandmarkMetrics, UserGender } from '@/types/firebase';
+
+/**
+ * Mesures du visage a partir des points renvoyes par l'analyse.
+ *
+ * Trois regles :
+ * 1. On redresse d'abord le visage (la ligne des yeux devient horizontale).
+ * 2. La largeur du visage se mesure aux pommettes, son point le plus large.
+ * 3. Une note depend de l'ecart a la zone de reference, compte en variations normales
+ *    entre les gens (`spread`) : un petit ecart coute peu, et une mesure ne vaut jamais 0.
+ */
 
 function dist(a: LandmarkPoint, b: LandmarkPoint): number {
   return Math.hypot(b.x - a.x, b.y - a.y);
@@ -8,223 +18,386 @@ function mid(p: LandmarkPoint, q: LandmarkPoint): LandmarkPoint {
   return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
 }
 
-/** Score 0-100 from value vs ideal range (idealMin, idealMax). */
-function scoreFromIdeal(value: number, idealMin: number, idealMax: number): number {
-  const center = (idealMin + idealMax) / 2;
-  const halfRange = (idealMax - idealMin) / 2;
-  const deviation = Math.abs(value - center);
-  if (deviation <= halfRange) return 100 - (deviation / halfRange) * 30;
-  return Math.max(0, 70 - (deviation - halfRange) * 20);
+function mean(values: number[]): number {
+  return values.reduce((sum, v) => sum + v, 0) / values.length;
 }
 
-/** Angle in degrees between two points (from horizontal). Y increases downward. */
-function angleDeg(p: LandmarkPoint, q: LandmarkPoint): number {
-  return (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI;
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const half = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+}
+
+const DEG = 180 / Math.PI;
+
+/** Note au bord de la zone de reference, et plancher tres loin de cette zone. */
+const EDGE_SCORE = 86;
+const FLOOR_SCORE = 28;
+
+interface Reference {
+  min: number;
+  max: number;
+  /** Variation normale entre deux personnes. */
+  spread: number;
 }
 
 /**
- * Compute facial metrics from Face++ landmarks.
- * Called when Face++ returns landmark (return_landmark=1).
+ * Note de 0 a 100. Dans la zone de reference : 86 a 98. A une variation normale de la zone : ~75.
+ * A deux : ~54. Au-dela, la note tend vers 28.
  */
-export function computeLandmarkMetrics(landmark: FacePPLandmark): LandmarkMetrics {
-  const {
-    contour_chin,
-    contour_left7,
-    contour_right7,
-    contour_left8,
-    contour_right8,
-    left_eyebrow_upper_middle,
-    right_eyebrow_upper_middle,
-    left_eye_left_corner,
-    left_eye_right_corner,
-    right_eye_left_corner,
-    right_eye_right_corner,
-    left_eye_center,
-    right_eye_center,
-    left_eye_pupil,
-    right_eye_pupil,
-    nose_contour_lower_middle,
-    nose_left,
-    nose_right,
-    nose_tip,
-    mouth_left_corner,
-    mouth_right_corner,
-    mouth_upper_lip_top,
-    mouth_upper_lip_bottom,
-    mouth_lower_lip_bottom,
-    contour_left5,
-    contour_left6,
-    contour_right5,
-    contour_right6,
-  } = landmark;
+export function scoreFromReference(value: number, { min, max, spread }: Reference): number {
+  if (!Number.isFinite(value)) return 60;
+  const center = (min + max) / 2;
+  const half = (max - min) / 2;
+  const deviation = Math.abs(value - center);
+  if (deviation <= half) return 98 - (deviation / half) * (98 - EDGE_SCORE);
+  const z = (deviation - half) / spread;
+  return FLOOR_SCORE + (EDGE_SCORE - FLOOR_SCORE) * Math.exp((-z * z) / 5);
+}
 
-  const faceWidth = dist(contour_left7, contour_right7);
-  const browMid = mid(left_eyebrow_upper_middle, right_eyebrow_upper_middle);
-  const faceHeight = dist(browMid, contour_chin);
-  const fwhr = faceHeight > 0 ? faceWidth / faceHeight : 0;
-  const fwhrScore = scoreFromIdeal(fwhr, 1.7, 2.0);
+/**
+ * Zones de reference, mesurees avec ces memes points. Elles sont larges expres :
+ * la largeur du nez ou l'ecart des yeux varient beaucoup selon les origines.
+ */
+const REFERENCES = {
+  fwhr: { min: 1.6, max: 2.0, spread: 0.16 },
+  midShare: { min: 45, max: 53, spread: 3.5 },
+  canthalTilt: { min: 1.5, max: 8, spread: 2.6 },
+  ipdRatio: { min: 44, max: 50, spread: 3 },
+  noseRatio: { min: 23, max: 29.5, spread: 3 },
+  mouthRatio: { min: 34, max: 42, spread: 4 },
+  lipRatio: { min: 1.2, max: 1.9, spread: 0.4 },
+  philtrumToChin: { min: 0.28, max: 0.5, spread: 0.12 },
+  midfaceRatio: { min: 0.9, max: 1.08, spread: 0.09 },
+  jawAngleMan: { min: 128, max: 138, spread: 5 },
+  jawAngleWoman: { min: 131, max: 142, spread: 5 },
+  cheekTaper: { min: 0.72, max: 0.82, spread: 0.05 },
+  symmetry: { min: -1.2, max: 1.2, spread: 1.1 },
+  browShape: { min: 3.5, max: 10, spread: 3 },
+  browBalance: { min: -1.5, max: 1.5, spread: 1.5 },
+} satisfies Record<string, Reference>;
 
-  const subnasale = nose_contour_lower_middle;
-  const upperLip = mouth_upper_lip_top;
-  const lowerLipBottom = mouth_lower_lip_bottom;
+/** Notes calculees qui n'ont pas leur propre ligne dans les metriques, mais servent aux zones. */
+export interface ExtraScores {
+  /** Relief des pommettes : rapport entre la largeur aux pommettes et a la machoire. */
+  cheekbones: number;
+  /** Forme et equilibre des sourcils. */
+  eyebrows: number;
+  /** Equilibre general des proportions. */
+  proportions: number;
+}
 
-  const upperThird = dist(browMid, subnasale);
-  const middleThird = dist(subnasale, upperLip);
-  const lowerThird = dist(upperLip, contour_chin);
-  const totalThird = upperThird + middleThird + lowerThird;
-  const faceThirds = {
-    upper: totalThird > 0 ? (upperThird / totalThird) * 100 : 33,
-    middle: totalThird > 0 ? (middleThird / totalThird) * 100 : 33,
-    lower: totalThird > 0 ? (lowerThird / totalThird) * 100 : 34,
-    score: 0,
-  };
-  const thirdDeviation = Math.abs(faceThirds.upper - 33) + Math.abs(faceThirds.middle - 33) + Math.abs(faceThirds.lower - 34);
-  faceThirds.score = Math.max(0, 100 - thirdDeviation * 2);
+/** Au-dela de cet angle, un visage tourne fausse les mesures. */
+export const MAX_YAW = 28;
+export const MAX_PITCH = 28;
 
-  const tiltLeft = angleDeg(left_eye_left_corner, left_eye_right_corner);
-  const tiltRight = angleDeg(right_eye_left_corner, right_eye_right_corner);
-  const canthalTiltValue = (tiltLeft + tiltRight) / 2;
-  const canthalTiltScore = scoreFromIdeal(canthalTiltValue, 2, 8);
+/**
+ * Confiance dans les mesures selon l'orientation de la tete : 1 de face, puis moins.
+ * Une mesure peu fiable est ramenee vers une note neutre au lieu de penaliser la personne.
+ */
+export function poseConfidence(pose?: FacePPHeadPose | null): number {
+  if (!pose) return 0.85;
+  const fade = (angle: number, ok: number, max: number) =>
+    1 - Math.min(1, Math.max(0, (Math.abs(angle) - ok) / (max - ok)));
+  return Math.max(0.3, fade(pose.yaw_angle, 8, 32) * fade(pose.pitch_angle, 12, 34));
+}
 
-  const ipd = dist(left_eye_pupil, right_eye_pupil);
-  const ipdRatioValue = faceWidth > 0 ? (ipd / faceWidth) * 100 : 0;
-  const ipdRatioScore = scoreFromIdeal(ipdRatioValue, 44, 48);
-
-  const noseWidth = dist(nose_left, nose_right);
-  const noseRatioValue = faceWidth > 0 ? (noseWidth / faceWidth) * 100 : 0;
-  const noseRatioScore = scoreFromIdeal(noseRatioValue, 22, 27);
-
-  const mouthWidth = dist(mouth_left_corner, mouth_right_corner);
-  const mouthRatioValue = faceWidth > 0 ? (mouthWidth / faceWidth) * 100 : 0;
-  const mouthRatioScore = scoreFromIdeal(mouthRatioValue, 38, 44);
-
-  const upperLipHeight = dist(upperLip, landmark.mouth_upper_lip_bottom);
-  const lowerLipHeight = dist(landmark.mouth_lower_lip_top, lowerLipBottom);
-  const lipRatioValue = upperLipHeight > 0 ? lowerLipHeight / upperLipHeight : 0;
-  const lipRatioScore = scoreFromIdeal(lipRatioValue, 1.4, 1.8);
-
-  const centerX = (contour_left7.x + contour_right7.x) / 2;
-  const symmetricPairs: [LandmarkPoint, LandmarkPoint][] = [
-    [left_eye_left_corner, right_eye_right_corner],
-    [left_eye_right_corner, right_eye_left_corner],
-    [contour_left7, contour_right7],
-    [contour_left6, contour_right6],
-  ];
-  let symmetryDeviation = 0;
-  for (const [left, right] of symmetricPairs) {
-    const expectedRightX = centerX + (centerX - left.x);
-    symmetryDeviation += Math.abs(right.x - expectedRightX);
+/** Tourne tous les points pour que la ligne des yeux soit horizontale. */
+function straighten(landmark: FacePPLandmark): FacePPLandmark {
+  const angle = -Math.atan2(
+    landmark.right_eye_center.y - landmark.left_eye_center.y,
+    landmark.right_eye_center.x - landmark.left_eye_center.x,
+  );
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const out: Record<string, LandmarkPoint> = {};
+  for (const [key, p] of Object.entries(landmark) as [string, LandmarkPoint][]) {
+    out[key] = { x: p.x * cos - p.y * sin, y: p.x * sin + p.y * cos };
   }
-  symmetryDeviation = (symmetryDeviation / symmetricPairs.length / faceWidth) * 100;
-  const symmetryScore = Math.max(0, 100 - symmetryDeviation * 2);
+  return out as unknown as FacePPLandmark;
+}
 
-  const angleAt = (a: LandmarkPoint, b: LandmarkPoint, c: LandmarkPoint): number => {
-    const ba = Math.atan2(a.y - b.y, a.x - b.x);
-    const bc = Math.atan2(c.y - b.y, c.x - b.x);
-    let deg = ((bc - ba) * 180) / Math.PI;
-    if (deg < 0) deg += 360;
-    return deg > 180 ? 360 - deg : deg;
+/** Angle (en degres) au point b, entre a et c. */
+function angleAt(a: LandmarkPoint, b: LandmarkPoint, c: LandmarkPoint): number {
+  let deg = Math.abs((Math.atan2(a.y - b.y, a.x - b.x) - Math.atan2(c.y - b.y, c.x - b.x)) * DEG);
+  if (deg > 180) deg = 360 - deg;
+  return deg;
+}
+
+export function computeLandmarkMetrics(
+  landmark: FacePPLandmark,
+  options: { pose?: FacePPHeadPose | null; gender?: UserGender | null } = {},
+): { metrics: LandmarkMetrics; extras: ExtraScores; confidence: number } {
+  const l = straighten(landmark);
+  const confidence = poseConfidence(options.pose);
+  const point = (name: string) => (l as unknown as Record<string, LandmarkPoint>)[name];
+  const contourWidth = (i: number) => Math.abs(point(`contour_right${i}`).x - point(`contour_left${i}`).x);
+
+  /** Note ramenee vers 72 (neutre) quand la photo n'est pas prise de face. */
+  const rate = (value: number, reference: Reference): number =>
+    Math.round(72 + (scoreFromReference(value, reference) - 72) * confidence);
+  const round = (value: number, digits: number): number => Number(value.toFixed(digits));
+
+  // Largeur aux pommettes : le plus large des niveaux du contour, des yeux au bas des joues.
+  const faceWidth = Math.max(contourWidth(1), contourWidth(2), contourWidth(3), contourWidth(4));
+  const share = (value: number) => (value / faceWidth) * 100;
+
+  const browY = mean([l.left_eyebrow_lower_middle.y, l.right_eyebrow_lower_middle.y]);
+  const eyeY = mean([l.left_eye_center.y, l.right_eye_center.y]);
+  const noseBase = l.nose_contour_lower_middle.y;
+  const lipTop = l.mouth_upper_lip_top.y;
+  const lipBottom = l.mouth_lower_lip_bottom.y;
+  const chin = l.contour_chin.y;
+
+  // Largeur / hauteur : hauteur du sourcil a la levre superieure (definition usuelle du ratio).
+  const fwhr = faceWidth / (lipTop - browY);
+
+  // La racine des cheveux n'est pas reperee : on compare le milieu et le bas du visage.
+  const middle = ((noseBase - browY) / (chin - browY)) * 100;
+
+  // Inclinaison des yeux : positive quand le coin externe est plus haut que le coin interne.
+  const tilt = (inner: LandmarkPoint, outer: LandmarkPoint) =>
+    Math.atan2(inner.y - outer.y, Math.abs(outer.x - inner.x)) * DEG;
+  const canthalTilt = mean([
+    tilt(l.left_eye_right_corner, l.left_eye_left_corner),
+    tilt(l.right_eye_left_corner, l.right_eye_right_corner),
+  ]);
+
+  const ipd = dist(l.left_eye_pupil, l.right_eye_pupil);
+  const ipdRatio = share(ipd);
+  const noseRatio = share(dist(l.nose_left, l.nose_right));
+  const mouthRatio = share(dist(l.mouth_left_corner, l.mouth_right_corner));
+
+  const upperLip = l.mouth_upper_lip_bottom.y - lipTop;
+  const lowerLip = lipBottom - l.mouth_lower_lip_top.y;
+  const lipRatio = lowerLip / Math.max(upperLip, 1);
+
+  // Angle de la machoire vue de face : bord du visage -> angle de la machoire -> menton.
+  const jawAngle = mean([
+    angleAt(l.contour_left1, l.contour_left6, l.contour_chin),
+    angleAt(l.contour_right1, l.contour_right6, l.contour_chin),
+  ]);
+
+  // Compacite du milieu du visage : ecart des pupilles / distance yeux -> levre superieure.
+  const midfaceRatio = ipd / (lipTop - eyeY);
+  const philtrumToChin = (lipTop - noseBase) / Math.max(chin - lipBottom, 1);
+
+  // Symetrie : ecart du milieu de chaque paire de points par rapport a l'axe du visage.
+  // Contour et traits ont chacun leur axe, car une tete un peu tournee les decale differemment.
+  const pairs = {
+    outline: [2, 3, 4, 5, 6, 7, 8].map((i) => [point(`contour_left${i}`), point(`contour_right${i}`)]),
+    features: [
+      [l.left_eye_left_corner, l.right_eye_right_corner],
+      [l.left_eye_right_corner, l.right_eye_left_corner],
+      [l.left_eyebrow_left_corner, l.right_eyebrow_right_corner],
+      [l.left_eyebrow_right_corner, l.right_eyebrow_left_corner],
+      [l.nose_left, l.nose_right],
+      [l.mouth_left_corner, l.mouth_right_corner],
+    ],
   };
-  const jawLeft = angleAt(contour_left5, contour_left6, contour_left7);
-  const jawRight = angleAt(contour_right7, contour_right6, contour_right5);
-  const jawAngleValue = (jawLeft + jawRight) / 2;
-  const jawAngleScore = scoreFromIdeal(jawAngleValue, 115, 130);
-
-  const philtrumLength = dist(subnasale, upperLip);
-  const chinLength = dist(lowerLipBottom, contour_chin);
-  const philtrumToChinValue = chinLength > 0 ? philtrumLength / chinLength : 0;
-  const philtrumToChinScore = scoreFromIdeal(philtrumToChinValue, 0.5, 0.65);
-
-  const midfaceHeight = dist(mid(left_eye_center, right_eye_center), mid(upperLip, landmark.mouth_lower_lip_top));
-  const fullHeight = faceHeight;
-  const midfaceRatioValue = fullHeight > 0 ? midfaceHeight / fullHeight : 0;
-  const midfaceRatioScore = scoreFromIdeal(midfaceRatioValue, 0.42, 0.52);
-
-  return {
-    fwhr: { value: Math.round(fwhr * 100) / 100, score: Math.round(fwhrScore) },
-    symmetry: { value: Math.round(symmetryDeviation * 10) / 10, score: Math.round(symmetryScore) },
-    faceThirds,
-    jawAngle: { value: Math.round(jawAngleValue), score: Math.round(jawAngleScore) },
-    canthalTilt: { value: Math.round(canthalTiltValue * 10) / 10, score: Math.round(canthalTiltScore) },
-    ipdRatio: { value: Math.round(ipdRatioValue * 10) / 10, score: Math.round(ipdRatioScore) },
-    noseRatio: { value: Math.round(noseRatioValue * 10) / 10, score: Math.round(noseRatioScore) },
-    mouthRatio: { value: Math.round(mouthRatioValue * 10) / 10, score: Math.round(mouthRatioScore) },
-    lipRatio: { value: Math.round(lipRatioValue * 100) / 100, score: Math.round(lipRatioScore) },
-    midfaceRatio: { value: Math.round(midfaceRatioValue * 100) / 100, score: Math.round(midfaceRatioScore) },
-    philtrumToChinRatio: { value: Math.round(philtrumToChinValue * 100) / 100, score: Math.round(philtrumToChinScore) },
+  const spreadOf = (group: LandmarkPoint[][]) => {
+    const axis = median(group.map(([a, b]) => mid(a, b).x));
+    return mean(group.map(([a, b]) => Math.abs(mid(a, b).x - axis)));
   };
+  const heightGap = mean(pairs.features.map(([a, b]) => Math.abs(a.y - b.y)));
+  const symmetry = share((spreadOf(pairs.outline) + spreadOf(pairs.features) + heightGap) / 3);
+
+  const metrics: LandmarkMetrics = {
+    symmetry: { value: round(symmetry, 1), score: rate(symmetry, REFERENCES.symmetry) },
+    ipdRatio: { value: round(ipdRatio, 0), score: rate(ipdRatio, REFERENCES.ipdRatio) },
+    canthalTilt: { value: round(canthalTilt, 1), score: rate(canthalTilt, REFERENCES.canthalTilt) },
+    fwhr: { value: round(fwhr, 2), score: rate(fwhr, REFERENCES.fwhr) },
+    faceThirds: {
+      middle: round(middle, 0),
+      lower: 100 - round(middle, 0),
+      score: rate(middle, REFERENCES.midShare),
+    },
+    midfaceRatio: { value: round(midfaceRatio, 2), score: rate(midfaceRatio, REFERENCES.midfaceRatio) },
+    jawAngle: {
+      value: round(jawAngle, 0),
+      score: rate(jawAngle, options.gender === 'femme' ? REFERENCES.jawAngleWoman : REFERENCES.jawAngleMan),
+    },
+    noseRatio: { value: round(noseRatio, 0), score: rate(noseRatio, REFERENCES.noseRatio) },
+    mouthRatio: { value: round(mouthRatio, 0), score: rate(mouthRatio, REFERENCES.mouthRatio) },
+    lipRatio: { value: round(lipRatio, 1), score: rate(lipRatio, REFERENCES.lipRatio) },
+    philtrumToChinRatio: { value: round(philtrumToChin, 2), score: rate(philtrumToChin, REFERENCES.philtrumToChin) },
+  };
+
+  // Sourcils : hauteur de l'arche, et equilibre entre les deux cotes.
+  const arch = (inner: LandmarkPoint, outer: LandmarkPoint, top: LandmarkPoint) =>
+    share(mid(inner, outer).y - top.y);
+  const leftArch = arch(l.left_eyebrow_right_corner, l.left_eyebrow_left_corner, l.left_eyebrow_upper_middle);
+  const rightArch = arch(l.right_eyebrow_left_corner, l.right_eyebrow_right_corner, l.right_eyebrow_upper_middle);
+  const leftGap = share(l.left_eye_center.y - l.left_eyebrow_lower_middle.y);
+  const rightGap = share(l.right_eye_center.y - l.right_eyebrow_lower_middle.y);
+
+  const extras: ExtraScores = {
+    cheekbones: rate(contourWidth(6) / faceWidth, REFERENCES.cheekTaper),
+    eyebrows: Math.round(
+      rate(mean([leftArch, rightArch]), REFERENCES.browShape) * 0.6 +
+        rate(leftGap - rightGap, REFERENCES.browBalance) * 0.4,
+    ),
+    proportions: Math.round(
+      mean([
+        metrics.fwhr.score,
+        metrics.faceThirds.score,
+        metrics.ipdRatio.score,
+        metrics.noseRatio.score,
+        metrics.mouthRatio.score,
+        metrics.midfaceRatio?.score ?? 72,
+      ]),
+    ),
+  };
+
+  return { metrics, extras, confidence };
 }
 
 export type FacialMetricKey = keyof LandmarkMetrics;
 
+/** Ordre d'affichage, du plus parlant au plus technique. */
+export const FACIAL_METRIC_ORDER: FacialMetricKey[] = [
+  'symmetry',
+  'ipdRatio',
+  'canthalTilt',
+  'fwhr',
+  'faceThirds',
+  'midfaceRatio',
+  'jawAngle',
+  'noseRatio',
+  'mouthRatio',
+  'lipRatio',
+  'philtrumToChinRatio',
+];
+
+const number = (value: number, digits: number) => value.toFixed(digits).replace('.', ',');
+
+/** Valeur d'une metrique telle qu'on l'affiche (ex. « 47 % », « +4,2° »). */
+export function formatMetric(key: FacialMetricKey, metrics: LandmarkMetrics): string {
+  if (key === 'faceThirds') {
+    const { middle, lower } = metrics.faceThirds;
+    return `${Math.round(middle)} / ${Math.round(lower)} %`;
+  }
+  const value = metrics[key]?.value;
+  if (typeof value !== 'number') return '–';
+  switch (key) {
+    case 'symmetry':
+      return `${number(value, 1)} %`;
+    case 'canthalTilt':
+      return `${value >= 0 ? '+' : '−'}${number(Math.abs(value), 1)}°`;
+    case 'jawAngle':
+      return `${Math.round(value)}°`;
+    case 'ipdRatio':
+    case 'noseRatio':
+    case 'mouthRatio':
+      return `${Math.round(value)} %`;
+    case 'lipRatio':
+      return number(value, 1);
+    default:
+      return number(value, 2);
+  }
+}
+
+/** Zone de reference utilisee pour chaque mesure. */
+function referenceOf(key: FacialMetricKey, gender?: UserGender | null): Reference {
+  switch (key) {
+    case 'faceThirds':
+      return REFERENCES.midShare;
+    case 'jawAngle':
+      return gender === 'femme' ? REFERENCES.jawAngleWoman : REFERENCES.jawAngleMan;
+    case 'philtrumToChinRatio':
+      return REFERENCES.philtrumToChin;
+    // L'ecart de symetrie est affiche en valeur absolue : 0 est le meilleur resultat.
+    case 'symmetry':
+      return { ...REFERENCES.symmetry, min: 0 };
+    default:
+      return REFERENCES[key];
+  }
+}
+
+/** Place d'une mesure sur la regle (0 a 1) et bornes de la zone de reference. */
+export function metricPosition(
+  key: FacialMetricKey,
+  metrics: LandmarkMetrics,
+  gender?: UserGender | null,
+): { position: number; from: number; to: number } | null {
+  const value = key === 'faceThirds' ? metrics.faceThirds?.middle : metrics[key]?.value;
+  if (typeof value !== 'number') return null;
+  const { min, max, spread } = referenceOf(key, gender);
+  const low = key === 'symmetry' ? 0 : min - spread * 3;
+  const high = max + spread * 3;
+  const place = (v: number) => Math.max(0, Math.min(1, (v - low) / (high - low)));
+  return { position: place(value), from: place(min), to: place(max) };
+}
+
+/** Repere affiche ; l'angle de la machoire n'est pas le meme chez l'homme et chez la femme. */
+export function metricReference(key: FacialMetricKey, gender?: UserGender | null): string {
+  if (key === 'jawAngle' && gender) {
+    const { min, max } = referenceOf(key, gender);
+    return `${min} à ${max}°`;
+  }
+  return FACIAL_METRIC_INFO[key].ideal;
+}
+
 export const FACIAL_METRIC_INFO: Record<
   FacialMetricKey,
-  { label: string; unit: string; ideal: string; description: string }
+  { label: string; ideal: string; description: string }
 > = {
-  fwhr: {
-    label: 'Ratio largeur / hauteur visage',
-    unit: '',
-    ideal: '1,70 – 2,05',
-    description: 'Largeur du visage (pommettes) divisée par la hauteur. Fourchette de référence : 1,70 à 2,05. En dehors : visage plus long ou plus large que la moyenne.',
-  },
   symmetry: {
-    label: 'Symétrie faciale',
-    unit: '% écart',
-    ideal: '< 5 %',
-    description: 'Écart moyen entre les points gauche et droite du visage. Moins de 5 % = symétrie élevée. Au-delà = asymétrie plus visible.',
-  },
-  faceThirds: {
-    label: 'Tiers du visage',
-    unit: '%',
-    ideal: '33 / 33 / 33',
-    description: 'Répartition en trois tiers : front–nez, milieu, lèvre–menton. Idéal théorique : un tiers chacun (33 %). Écarts = un tiers plus long ou plus court.',
-  },
-  jawAngle: {
-    label: 'Angle de la mâchoire',
-    unit: '°',
-    ideal: '115 – 130°',
-    description: 'Angle au niveau du gonion (angle de la mâchoire). 115–130° = zone de référence. En dessous : mâchoire plus ronde ; au-dessus : plus anguleuse.',
-  },
-  canthalTilt: {
-    label: 'Canthal tilt',
-    unit: '°',
-    ideal: '+2 à +8°',
-    description: "Angle de la fente palpébrale (coin interne → externe de l'œil). Positif = coin externe plus haut. Fourchette courante : +2° à +8°.",
+    label: 'Symétrie',
+    ideal: 'moins de 1,2 %',
+    description:
+      'Écart moyen entre les deux côtés du visage. Personne n’est à 0 % : un visage parfaitement symétrique paraît même étrange.',
   },
   ipdRatio: {
     label: 'Espacement des yeux',
-    unit: '% de la largeur du visage',
-    ideal: '44 – 48 %',
-    description: 'Distance entre les pupilles en % de la largeur du visage. 44–48 % = norme. En dessous : yeux plus rapprochés ; au-dessus : plus écartés.',
+    ideal: '44 à 50 %',
+    description: 'Distance entre les deux pupilles, comparée à la largeur du visage aux pommettes.',
+  },
+  canthalTilt: {
+    label: 'Inclinaison des yeux',
+    ideal: '+1,5 à +8°',
+    description: 'Angle entre le coin interne et le coin externe de l’œil. Positif : le coin externe est plus haut.',
+  },
+  fwhr: {
+    label: 'Largeur / hauteur',
+    ideal: '1,60 à 2,00',
+    description:
+      'Largeur aux pommettes divisée par la hauteur entre les sourcils et la lèvre du haut. Plus le chiffre est grand, plus le visage est large.',
+  },
+  faceThirds: {
+    label: 'Milieu / bas du visage',
+    ideal: 'autour de 50 / 50',
+    description: 'Part du milieu (sourcils à la base du nez) et du bas (base du nez au menton).',
+  },
+  midfaceRatio: {
+    label: 'Milieu du visage',
+    ideal: '0,90 à 1,08',
+    description:
+      'Écart des pupilles comparé à la distance entre les yeux et la bouche. Proche de 1 : un milieu de visage compact.',
+  },
+  jawAngle: {
+    label: 'Angle de la mâchoire',
+    ideal: '128 à 142°',
+    description: 'Angle de la mâchoire vue de face. Plus il est petit, plus la mâchoire est carrée.',
   },
   noseRatio: {
     label: 'Largeur du nez',
-    unit: '% de la largeur du visage',
-    ideal: '22 – 27 %',
-    description: 'Largeur du nez divisée par la largeur du visage. 22–27 % = fourchette courante. Permet de situer la proportion du nez par rapport au visage.',
+    ideal: '23 à 29 %',
+    description: 'Largeur du nez comparée à celle du visage. Elle varie beaucoup selon les origines.',
   },
   mouthRatio: {
     label: 'Largeur de la bouche',
-    unit: '% de la largeur du visage',
-    ideal: '38 – 44 %',
-    description: 'Largeur de la bouche par rapport à la largeur du visage. Une bouche proportionnée renforce l’harmonie du bas du visage.',
+    ideal: '34 à 42 %',
+    description: 'Largeur de la bouche au repos, comparée à celle du visage. Un sourire l’élargit.',
   },
   lipRatio: {
-    label: 'Ratio lèvre inf. / sup.',
-    unit: '',
-    ideal: '1,4 – 1,8',
-    description: 'Rapport entre l’épaisseur de la lèvre inférieure et celle de la lèvre supérieure. Ce ratio influence la perception de l’équilibre de la zone buccale.',
-  },
-  midfaceRatio: {
-    label: 'Ratio milieu du visage',
-    unit: '',
-    ideal: '0,42 – 0,52',
-    description: 'Hauteur du milieu du visage (yeux à bouche) / hauteur totale. 0,42–0,52 = norme. Décrit les proportions du tiers central.',
+    label: 'Lèvre du bas / du haut',
+    ideal: '1,2 à 1,9',
+    description: 'Épaisseur de la lèvre du bas divisée par celle du haut. La lèvre du bas est presque toujours plus épaisse.',
   },
   philtrumToChinRatio: {
-    label: 'Ratio philtrum / menton',
-    unit: '',
-    ideal: '0,50 – 0,65',
-    description: 'Rapport entre la longueur du philtrum (sillon nez–lèvre) et la hauteur du menton. Des proportions équilibrées contribuent à l’harmonie du bas du visage.',
+    label: 'Philtrum / menton',
+    ideal: '0,28 à 0,50',
+    description: 'Hauteur entre le nez et la lèvre du haut, comparée à celle du menton.',
   },
 };

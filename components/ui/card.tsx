@@ -1,4 +1,5 @@
 import { StyleSheet, View, ViewStyle } from 'react-native';
+import { Layout, Radius } from '@/constants/layout';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
@@ -22,7 +23,7 @@ export function Card({ children, style, elevated = false }: CardProps) {
 
 const styles = StyleSheet.create({
   card: {
-    padding: 16,
-    borderRadius: 18,
+    padding: Layout.cardPadding,
+    borderRadius: Radius.card,
   },
 });

@@ -44,35 +44,23 @@ export function FaceProblemsMap({
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const [width, setWidth] = useState(0);
-  const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null);
 
-  useEffect(() => {
-    if (typeof source === 'number') {
-      const asset = Image.resolveAssetSource(source);
-      if (asset) setImageSize({ width: asset.width, height: asset.height });
-      return;
-    }
-    const uri = !Array.isArray(source) && typeof source === 'object' ? source.uri : undefined;
-    if (!uri) return;
-    Image.getSize(uri, (w, h) => setImageSize({ width: w, height: h }), () => setImageSize(null));
-  }, [source]);
 
   const placed = useMemo(() => placeProblems(problems.slice(0, MAX_MARKERS)), [problems]);
 
   const height = width * ASPECT;
   const layout = useMemo(() => {
-    if (!width || !imageSize) return null;
-    const { rect } = faceMap;
+    if (!width) return null;
+    const { rect, photoRatio } = faceMap;
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     // Zoom sur le visage, sans jamais laisser de vide autour de la photo.
-    const scale = Math.max(height / (rect.height * FACE_ZOOM), width / imageSize.width, height / imageSize.height);
-    const imgW = imageSize.width * scale;
-    const imgH = imageSize.height * scale;
-    const offsetX = Math.min(0, Math.max(width - imgW, width / 2 - cx * scale));
-    const offsetY = Math.min(0, Math.max(height - imgH, height / 2 - cy * scale));
-    return { scale, imgW, imgH, offsetX, offsetY };
-  }, [width, height, imageSize, faceMap]);
+    const imgH = Math.max(height / (rect.height * FACE_ZOOM), height, width / photoRatio);
+    const imgW = imgH * photoRatio;
+    const offsetX = Math.min(0, Math.max(width - imgW, width / 2 - cx * imgW));
+    const offsetY = Math.min(0, Math.max(height - imgH, height / 2 - cy * imgH));
+    return { imgW, imgH, offsetX, offsetY };
+  }, [width, height, faceMap]);
 
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
 
@@ -92,8 +80,8 @@ export function FaceProblemsMap({
               />
               {placed.map((p, i) => {
                 const point = faceMap.spots[p.spot];
-                const x = point.x * layout.scale + layout.offsetX;
-                const y = point.y * layout.scale + layout.offsetY;
+                const x = point.x * layout.imgW + layout.offsetX;
+                const y = point.y * layout.imgH + layout.offsetY;
                 return <Marker key={`${p.spot}-${i}`} x={x} y={y} index={i + 1} delay={400 + i * 250} />;
               })}
             </>
@@ -113,7 +101,7 @@ export function FaceProblemsMap({
                   <HiddenText text={p.label} />
                 </View>
               ) : (
-                <Text style={[styles.listText, { color: colors.text }]} numberOfLines={1}>
+                <Text style={[styles.listText, { color: colors.text }]} numberOfLines={2}>
                   {p.label}
                 </Text>
               )}
@@ -168,7 +156,6 @@ const DOT = 22;
 const styles = StyleSheet.create({
   card: {
     marginBottom: 12,
-    padding: 16,
   },
   header: {
     flexDirection: 'row',
@@ -177,9 +164,10 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   title: {
-    fontSize: 17,
-    fontWeight: '600',
-    letterSpacing: -0.3,
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: '700',
+    letterSpacing: -0.4,
   },
   photo: {
     width: '100%',
@@ -187,9 +175,10 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   footnote: {
-    fontSize: 13,
+    fontSize: 15,
+    lineHeight: 21,
     marginTop: 4,
-    textAlign: 'center',
+    marginBottom: 4,
   },
   marker: {
     position: 'absolute',
@@ -239,8 +228,8 @@ const styles = StyleSheet.create({
   },
   listText: {
     flex: 1,
-    fontSize: 15,
-    fontWeight: '500',
+    fontSize: 16,
+    lineHeight: 22,
   },
   listHidden: {
     flex: 1,

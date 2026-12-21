@@ -1,267 +1,181 @@
-import { useEffect, useState } from 'react';
-import { StyleSheet, View, ScrollView, Pressable } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
-import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { ReferenceRuler, Ruler } from '@/components/ui/ruler';
+import { ScreenHeader, SectionTitle } from '@/components/ui/screen-header';
+import { Text } from '@/components/ui/text';
+import { Layout } from '@/constants/layout';
 import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useAuth } from '@/contexts/auth-context';
-import { FacePPAttributes, LandmarkMetrics, TIER_INFO, PSLTier } from '@/types/firebase';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import {
   analyzeLooksmax,
-  LooksmaxAnalysis,
-  CategoryAnalysis,
-  MetricAnalysis,
-  SoftmaxxTip,
-  getLevelColor,
   getLevelLabel,
-  getPriorityColor,
+  type ActionTip,
+  type CategoryAnalysis,
+  type MetricAnalysis,
 } from '@/services/looksmax-analysis';
+import type { DetailedScores, FacePPAttributes, LandmarkMetrics, PSLTier } from '@/types/firebase';
+import { formatScore } from '@/utils/format';
+import { estimatePotential } from '@/utils/potential';
+import { SCORE_GREEN, scoreColor } from '@/utils/score-color';
 
+function parse<T>(value: string | string[] | undefined): T | null {
+  if (typeof value !== 'string') return null;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return null;
+  }
+}
+
+/** Analyse par categorie. Ouverte seulement depuis un resultat deja debloque. */
 export default function AnalysisScreen() {
   const router = useRouter();
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme ?? 'light'];
+  const colors = Colors[useColorScheme() ?? 'light'];
   const { user } = useAuth();
   const params = useLocalSearchParams();
+  const [openCategory, setOpenCategory] = useState<string | null>(null);
 
-  const [analysis, setAnalysis] = useState<LooksmaxAnalysis | null>(null);
-  const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (params.rawAttributes) {
-      try {
-        const attributes: FacePPAttributes = JSON.parse(params.rawAttributes as string);
-        // Passer le PSL original pour eviter un double calcul incoherent
-        const originalPSL = params.pslRating ? parseFloat(params.pslRating as string) : undefined;
-        const originalTier = params.tier as PSLTier | undefined;
-        // Parse landmark metrics if available
-        let parsedLandmarkMetrics: LandmarkMetrics | null = null;
-        if (params.landmarkMetrics) {
-          try {
-            parsedLandmarkMetrics = JSON.parse(params.landmarkMetrics as string);
-          } catch {
-            // Fallback: no landmark metrics
-          }
-        }
-        const looksmaxAnalysis = analyzeLooksmax(attributes, originalPSL, originalTier, user?.gender, parsedLandmarkMetrics, user?.age);
-        setAnalysis(looksmaxAnalysis);
-      } catch (error) {
-        console.error('Error parsing attributes:', error);
-      }
-    }
-  }, [params.rawAttributes, params.pslRating, params.tier, params.landmarkMetrics]);
-
-  if (!user?.isPremium) {
-    return (
-      <ThemedView style={styles.container}>
-        <View style={styles.centered}>
-          <IconSymbol name="lock.fill" size={48} color={colors.tint} />
-          <ThemedText type="subtitle" style={styles.title}>
-            Analyse Premium
-          </ThemedText>
-          <ThemedText style={styles.description}>
-            L’analyse détaillée et les conseils softmaxx sont réservés aux membres Premium
-          </ThemedText>
-          <Button title="Passer Premium" onPress={() => router.push('/paywall')} />
-        </View>
-      </ThemedView>
+  const { rawAttributes, pslRating, tier, landmarkMetrics, detailedScores } = params;
+  const analysis = useMemo(() => {
+    const attributes = parse<FacePPAttributes>(rawAttributes);
+    if (!attributes) return null;
+    return analyzeLooksmax(
+      attributes,
+      typeof pslRating === 'string' ? parseFloat(pslRating) : undefined,
+      tier as PSLTier | undefined,
+      user?.gender,
+      parse<LandmarkMetrics>(landmarkMetrics),
+      user?.age,
+      parse<DetailedScores>(detailedScores),
     );
-  }
+  }, [rawAttributes, pslRating, tier, landmarkMetrics, detailedScores, user?.gender, user?.age]);
 
   if (!analysis) {
     return (
-      <ThemedView style={styles.container}>
-        <View style={styles.centered}>
-          <ThemedText>Chargement de l&apos;analyse...</ThemedText>
-        </View>
+      <ThemedView style={[styles.container, styles.padded]}>
+        <ScreenHeader title="Analyse détaillée" onBack={() => router.back()} />
+        <EmptyState
+          title="Aucune analyse à afficher"
+          text="Le détail par catégorie s’ouvre depuis le résultat d’un scan."
+          actionLabel="Faire un scan"
+          onAction={() => router.replace('/scanner')}
+        />
       </ThemedView>
     );
   }
 
-  const tierInfo = TIER_INFO[analysis.tier];
+  const potential = estimatePotential(analysis.pslRating, analysis.potentialPSL) ?? analysis.pslRating;
+  const divider = { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border };
 
-  const toggleCategory = (name: string) => {
-    setExpandedCategory(expandedCategory === name ? null : name);
+  const renderTip = (tip: ActionTip) => (
+    <View key={tip.title} style={styles.tip}>
+      <Text style={[styles.tipTitle, { color: colors.text }]}>{tip.title}</Text>
+      <Text style={[styles.tipText, { color: colors.textSecondary }]}>{tip.description}</Text>
+    </View>
+  );
+
+  const renderMetric = (metric: MetricAnalysis) => {
+    const color = scoreColor(metric.score, 100);
+    return (
+      <View key={metric.name} style={[styles.metric, divider]}>
+        <View style={styles.line}>
+          <Text style={[styles.metricName, { color: colors.text }]}>{metric.name}</Text>
+          <Text style={[styles.metricScore, { color }]}>{formatScore(metric.score / 10)}</Text>
+        </View>
+        {metric.value ? (
+          <Text style={[styles.metricValue, { color: colors.textSecondary }]}>
+            {metric.value} · repère {metric.ideal}
+          </Text>
+        ) : null}
+        {metric.place ? (
+          <ReferenceRuler {...metric.place} color={color} style={styles.metricRuler} />
+        ) : (
+          <Ruler value={metric.score} color={color} style={styles.metricRuler} />
+        )}
+        <Text style={[styles.metricText, { color: colors.textSecondary }]}>{metric.description}</Text>
+        {metric.tips.map(renderTip)}
+      </View>
+    );
   };
 
-  const renderSoftmaxxTip = (tip: SoftmaxxTip, index: number) => (
-    <View key={index} style={styles.tipCard}>
-      <View style={styles.tipHeader}>
-        <View style={[styles.priorityDot, { backgroundColor: getPriorityColor(tip.priority) }]} />
-        <ThemedText style={styles.tipTitle}>{tip.title}</ThemedText>
-      </View>
-      <ThemedText style={styles.tipDescription}>{tip.description}</ThemedText>
-    </View>
-  );
-
-  const renderMetric = (metric: MetricAnalysis) => (
-    <View key={metric.name} style={styles.metricCard}>
-      <View style={styles.metricHeader}>
-        <View style={styles.metricTitleRow}>
-          <View style={[styles.metricIconBg, { backgroundColor: getLevelColor(metric.level) + '20' }]}>
-            <IconSymbol name={metric.icon as any} size={16} color={getLevelColor(metric.level)} />
-          </View>
-          <ThemedText style={styles.metricName}>{metric.name}</ThemedText>
-        </View>
-        <ThemedText style={[styles.metricScore, { color: getLevelColor(metric.level) }]}>
-          {metric.score}
-        </ThemedText>
-      </View>
-      <ThemedText style={styles.metricDescription}>{metric.description}</ThemedText>
-
-      {metric.softmaxxTips.length > 0 && (
-        <View style={styles.tipsContainer}>
-          <ThemedText style={styles.tipsTitle}>CONSEILS D&apos;AMÉLIORATION</ThemedText>
-          {metric.softmaxxTips.map((tip, index) => renderSoftmaxxTip(tip, index))}
-        </View>
-      )}
-    </View>
-  );
-
   const renderCategory = (category: CategoryAnalysis) => {
-    const isExpanded = expandedCategory === category.name;
-
+    const open = openCategory === category.name;
+    const color = scoreColor(category.score, 100);
     return (
-      <View key={category.name} style={styles.categoryContainer}>
-        <Pressable onPress={() => toggleCategory(category.name)}>
-          <Card style={styles.categoryCard}>
-            <View style={styles.categoryHeader}>
-              <View style={styles.categoryLeft}>
-                <View style={[styles.categoryIcon, { backgroundColor: getLevelColor(category.level) + '20' }]}>
-                  <IconSymbol name={category.icon as any} size={20} color={getLevelColor(category.level)} />
-                </View>
-                <View>
-                  <ThemedText style={styles.categoryName}>{category.name}</ThemedText>
-                  <ThemedText style={styles.categoryNameFr}>{category.nameEn}</ThemedText>
-                </View>
-              </View>
-              <View style={styles.categoryRight}>
-                <View style={styles.categoryScoreContainer}>
-                  <ThemedText style={[styles.categoryScore, { color: getLevelColor(category.level) }]}>
-                    {category.score}
-                  </ThemedText>
-                  <ThemedText style={[styles.categoryLevel, { color: getLevelColor(category.level) }]}>
-                    {getLevelLabel(category.level)}
-                  </ThemedText>
-                </View>
-                <IconSymbol
-                  name={isExpanded ? 'chevron.up' : 'chevron.down'}
-                  size={16}
-                  color={colors.icon}
-                />
-              </View>
-            </View>
-          </Card>
-        </Pressable>
-
-        {isExpanded && (
-          <View style={styles.metricsContainer}>
-            {category.metrics.map(renderMetric)}
+      <Card key={category.name} style={styles.category}>
+        <Pressable
+          onPress={() => setOpenCategory(open ? null : category.name)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          style={styles.categoryHeader}
+        >
+          <View style={styles.line}>
+            <Text style={[styles.categoryName, { color: colors.text }]}>{category.name}</Text>
+            <Text style={[styles.categoryScore, { color }]}>{formatScore(category.score / 10)}</Text>
           </View>
-        )}
-      </View>
+          <View style={styles.line}>
+            <Text style={[styles.categorySub, { color: colors.textSecondary }]} numberOfLines={1}>
+              {category.subtitle}
+            </Text>
+            <Text style={[styles.categoryLevel, { color }]}>{getLevelLabel(category.level)}</Text>
+          </View>
+          <View style={styles.categoryFoot}>
+            <Ruler value={category.score} color={color} style={styles.flex} />
+            <IconSymbol name={open ? 'chevron.up' : 'chevron.down'} size={20} color={colors.textSecondary} />
+          </View>
+        </Pressable>
+        {open && category.metrics.map(renderMetric)}
+      </Card>
     );
   };
 
   return (
     <ThemedView style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Header */}
-        <View style={styles.header}>
-          <Pressable onPress={() => router.back()} style={styles.backButton}>
-            <IconSymbol name="chevron.left" size={24} color={colors.text} />
-          </Pressable>
-          <ThemedText type="title">Analyse détaillée</ThemedText>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.padded, styles.content]}>
+        <ScreenHeader
+          title="Analyse détaillée"
+          subtitle="Quatre catégories, de la plus faible à la plus forte. Appuie pour ouvrir."
+          onBack={() => router.back()}
+        />
+
+        <View style={styles.scores}>
+          <View style={styles.scoreBlock}>
+            <Text style={[styles.big, { color: colors.text }]}>{formatScore(analysis.pslRating)}</Text>
+            <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>Aujourd’hui</Text>
+          </View>
+          <View style={styles.scoreBlock}>
+            <Text style={[styles.big, { color: SCORE_GREEN }]}>{formatScore(potential)}</Text>
+            <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>
+              Potentiel (+{formatScore(potential - analysis.pslRating)})
+            </Text>
+          </View>
+        </View>
+        <Ruler value={analysis.pslRating} max={10} potential={potential} height={20} />
+
+        <SectionTitle>Par catégorie</SectionTitle>
+        <View style={styles.stack}>
+          {[...analysis.categories].sort((a, b) => a.score - b.score).map(renderCategory)}
         </View>
 
-        {/* Intro */}
-        <ThemedText style={[styles.introText, { color: colors.textSecondary }]}>
-          Ici ton score est découpé par catégorie (structure, peau, yeux…) avec des conseils concrets pour chaque point.
-        </ThemedText>
-
-        {/* Score & Potentiel */}
-        <Card style={styles.scoreCard}>
-          <View style={styles.scoreRow}>
-            <View style={styles.scoreItem}>
-              <ThemedText style={styles.scoreLabel}>Score actuel</ThemedText>
-              <ThemedText style={[styles.scoreValue, { color: tierInfo.color }]}>
-                {analysis.pslRating.toFixed(1)}
-              </ThemedText>
-              <View style={[styles.tierBadgeSmall, { backgroundColor: tierInfo.color }]}>
-                <ThemedText style={styles.tierBadgeText}>{tierInfo.label}</ThemedText>
-              </View>
-            </View>
-            <View style={styles.scoreDivider} />
-            <View style={styles.scoreItem}>
-              <ThemedText style={styles.scoreLabel}>Potentiel max</ThemedText>
-              <ThemedText style={[styles.scoreValue, { color: '#34C759' }]}>
-                {analysis.potentialPSL.toFixed(1)}
-              </ThemedText>
-              <ThemedText style={styles.potentialGain}>
-                +{(analysis.potentialPSL - analysis.pslRating).toFixed(1)} avec les conseils
-              </ThemedText>
-            </View>
-          </View>
-        </Card>
-
-        {/* Détail par catégorie (avant conseils prioritaires) */}
-        <ThemedText style={styles.sectionTitle}>Détail par catégorie</ThemedText>
-        {[...analysis.categories]
-          .sort((a, b) => a.score - b.score)
-          .map(renderCategory)}
-
-        {/* Conseils prioritaires */}
-        <Card style={styles.priorityCard}>
-          <ThemedText style={styles.priorityTitle}>CONSEILS PRIORITAIRES</ThemedText>
-          <ThemedText style={styles.prioritySubtitle}>
-            Actions à faire en premier pour progresser rapidement
-          </ThemedText>
-          {analysis.prioritySoftmaxx.map((tip, index) => (
-            <View key={index} style={styles.priorityItem}>
-              <View style={[styles.priorityNumber, { backgroundColor: getPriorityColor(tip.priority) }]}>
-                <ThemedText style={styles.priorityNumberText}>{index + 1}</ThemedText>
-              </View>
-              <View style={styles.priorityContent}>
-                <ThemedText style={styles.priorityItemTitle}>{tip.title}</ThemedText>
-                <ThemedText style={styles.priorityItemDesc}>{tip.description}</ThemedText>
+        <SectionTitle note="Les gestes qui comptent le plus pour ta note.">À faire en premier</SectionTitle>
+        <Card style={styles.priorities}>
+          {analysis.priorities.map((tip, i) => (
+            <View key={tip.title} style={[styles.priority, i > 0 && divider]}>
+              <Text style={[styles.priorityIndex, { color: colors.tint }]}>{i + 1}</Text>
+              <View style={styles.flex}>
+                <Text style={[styles.tipTitle, { color: colors.text }]}>{tip.title}</Text>
+                <Text style={[styles.tipText, { color: colors.textSecondary }]}>{tip.description}</Text>
               </View>
             </View>
           ))}
         </Card>
-
-        {/* Points forts & Points faibles (analyse par catégorie) */}
-        <View style={styles.haloFailoRow}>
-          <Card style={styles.haloCard}>
-            <ThemedText style={styles.hfTitle}>POINTS FORTS</ThemedText>
-            <ThemedText style={styles.hfSubtitle}>Ce qui te met en valeur (par catégorie)</ThemedText>
-            {analysis.halos.length > 0 ? (
-              analysis.halos.map((halo, index) => (
-                <ThemedText key={index} style={styles.haloText}>+ {halo}</ThemedText>
-              ))
-            ) : (
-              <ThemedText style={styles.noItems}>Aucun point fort majeur</ThemedText>
-            )}
-          </Card>
-          <Card style={styles.failoCard}>
-            <ThemedText style={styles.hfTitle}>À AMÉLIORER</ThemedText>
-            <ThemedText style={styles.hfSubtitle}>Ce qui te pénalise (par catégorie)</ThemedText>
-            {analysis.failos.length > 0 ? (
-              analysis.failos.map((failo, index) => (
-                <ThemedText key={index} style={styles.failoText}>- {failo}</ThemedText>
-              ))
-            ) : (
-              <ThemedText style={styles.noItems}>Rien de majeur</ThemedText>
-            )}
-          </Card>
-        </View>
-
-        {/* Bottom padding */}
-        <View style={styles.bottomPadding} />
       </ScrollView>
     </ThemedView>
   );
@@ -271,302 +185,127 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  centered: {
+  flex: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    gap: 16,
   },
-  title: {
-    textAlign: 'center',
+  padded: {
+    paddingHorizontal: Layout.screenPaddingHorizontal,
   },
-  description: {
-    textAlign: 'center',
-    opacity: 0.7,
-    marginBottom: 8,
+  content: {
+    paddingBottom: 48,
   },
-  header: {
+  scores: {
     flexDirection: 'row',
-    alignItems: 'center',
-    paddingTop: 60,
-    paddingHorizontal: 24,
-    paddingBottom: 16,
-    gap: 12,
+    marginBottom: 14,
   },
-  backButton: {
-    padding: 4,
+  scoreBlock: {
+    flex: 1,
   },
-  introText: {
-    fontSize: 14,
-    lineHeight: 20,
-    paddingHorizontal: 24,
-    marginBottom: 20,
-  },
-  scoreCard: {
-    marginHorizontal: 24,
-    marginBottom: 16,
-    padding: 20,
-  },
-  scoreRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-  },
-  scoreItem: {
-    alignItems: 'center',
+  big: {
+    fontSize: 52,
+    lineHeight: 58,
+    fontWeight: '600',
+    letterSpacing: -2.2,
   },
   scoreLabel: {
-    fontSize: 12,
-    opacity: 0.6,
-    marginBottom: 4,
-    letterSpacing: 1,
-  },
-  scoreValue: {
-    fontSize: 40,
-    fontWeight: '700',
-  },
-  tierBadgeSmall: {
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
-    marginTop: 8,
-  },
-  tierBadgeText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  potentialGain: {
-    color: '#34C759',
-    fontSize: 12,
-    marginTop: 8,
-  },
-  scoreDivider: {
-    width: 1,
-    height: 80,
-    backgroundColor: 'rgba(150,150,150,0.3)',
-  },
-  priorityCard: {
-    marginHorizontal: 24,
-    marginBottom: 16,
-    padding: 16,
-  },
-  priorityTitle: {
     fontSize: 14,
-    fontWeight: '700',
-    letterSpacing: 1,
-    marginBottom: 4,
+    lineHeight: 20,
   },
-  prioritySubtitle: {
-    fontSize: 12,
-    opacity: 0.6,
-    marginBottom: 16,
+  stack: {
+    gap: Layout.cardGap,
   },
-  priorityItem: {
-    flexDirection: 'row',
-    paddingVertical: 10,
-    gap: 12,
-  },
-  priorityNumber: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  priorityNumberText: {
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 14,
-  },
-  priorityContent: {
-    flex: 1,
-  },
-  priorityItemTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 2,
-  },
-  priorityItemDesc: {
-    fontSize: 13,
-    opacity: 0.7,
-    lineHeight: 18,
-  },
-  haloFailoRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 24,
-    gap: 12,
-    marginBottom: 24,
-  },
-  haloCard: {
-    flex: 1,
-    padding: 12,
-  },
-  failoCard: {
-    flex: 1,
-    padding: 12,
-  },
-  hfTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 1,
-    marginBottom: 2,
-    opacity: 0.8,
-  },
-  hfSubtitle: {
-    fontSize: 10,
-    opacity: 0.5,
-    marginBottom: 8,
-  },
-  haloText: {
-    fontSize: 12,
-    color: '#34C759',
-    paddingVertical: 2,
-  },
-  failoText: {
-    fontSize: 12,
-    color: '#FF3B30',
-    paddingVertical: 2,
-  },
-  noItems: {
-    fontSize: 12,
-    opacity: 0.5,
-    fontStyle: 'italic',
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    paddingHorizontal: 24,
-    marginTop: 24,
-    marginBottom: 12,
-  },
-  categoryContainer: {
-    marginHorizontal: 24,
-    marginBottom: 8,
-  },
-  categoryCard: {
-    padding: 16,
+  category: {
+    paddingVertical: 0,
   },
   categoryHeader: {
+    paddingVertical: Layout.cardPadding,
+  },
+  line: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'baseline',
     justifyContent: 'space-between',
-  },
-  categoryLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: 12,
-  },
-  categoryIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   categoryName: {
-    fontSize: 15,
+    fontSize: 19,
+    lineHeight: 25,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+  },
+  categoryScore: {
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '700',
+    letterSpacing: -0.6,
+  },
+  categorySub: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  categoryLevel: {
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: '600',
   },
-  categoryNameFr: {
-    fontSize: 12,
-    opacity: 0.6,
-  },
-  categoryRight: {
+  categoryFoot: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    marginTop: 12,
   },
-  categoryScoreContainer: {
-    alignItems: 'flex-end',
-  },
-  categoryScore: {
-    fontSize: 24,
-    fontWeight: '700',
-  },
-  categoryLevel: {
-    fontSize: 11,
-  },
-  metricsContainer: {
-    paddingTop: 8,
-    gap: 8,
-  },
-  metricCard: {
-    backgroundColor: 'rgba(150,150,150,0.08)',
-    borderRadius: 12,
-    padding: 16,
-  },
-  metricHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  metricTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  metricIconBg: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
+  metric: {
+    paddingVertical: 16,
   },
   metricName: {
-    fontSize: 14,
+    flex: 1,
+    fontSize: 16,
+    lineHeight: 22,
     fontWeight: '600',
   },
   metricScore: {
-    fontSize: 22,
+    fontSize: 17,
+    lineHeight: 22,
     fontWeight: '700',
   },
-  metricDescription: {
-    fontSize: 13,
-    opacity: 0.7,
-    marginBottom: 12,
+  metricValue: {
+    marginTop: 2,
+    fontSize: 14,
+    lineHeight: 20,
   },
-  tipsContainer: {
-    backgroundColor: 'rgba(150,150,150,0.08)',
-    borderRadius: 8,
-    padding: 12,
+  metricRuler: {
+    marginTop: 8,
   },
-  tipsTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1,
-    marginBottom: 10,
-    opacity: 0.6,
+  metricText: {
+    marginTop: 8,
+    fontSize: 15,
+    lineHeight: 22,
   },
-  tipCard: {
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(150,150,150,0.1)',
-  },
-  tipHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
-  },
-  priorityDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  tip: {
+    marginTop: 12,
   },
   tipTitle: {
-    fontSize: 13,
+    fontSize: 16,
+    lineHeight: 22,
     fontWeight: '600',
   },
-  tipDescription: {
-    fontSize: 12,
-    opacity: 0.7,
-    lineHeight: 17,
-    paddingLeft: 16,
+  tipText: {
+    marginTop: 2,
+    fontSize: 15,
+    lineHeight: 22,
   },
-  bottomPadding: {
-    height: 40,
+  priorities: {
+    paddingVertical: 4,
+  },
+  priority: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingVertical: 14,
+  },
+  priorityIndex: {
+    width: 20,
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: '700',
   },
 });

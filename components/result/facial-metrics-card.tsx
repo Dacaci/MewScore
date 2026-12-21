@@ -1,102 +1,75 @@
 import { useState } from 'react';
-import { StyleSheet, View, Pressable } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { ReferenceRuler } from '@/components/ui/ruler';
+import { Text } from '@/components/ui/text';
+import { Colors } from '@/constants/theme';
+import { useAuth } from '@/contexts/auth-context';
+import { useColorScheme } from '@/hooks/use-color-scheme';
+import {
+  FACIAL_METRIC_INFO,
+  FACIAL_METRIC_ORDER,
+  formatMetric,
+  metricPosition,
+  metricReference,
+  type FacialMetricKey,
+} from '@/services/landmark-metrics-service';
 import type { LandmarkMetrics } from '@/types/firebase';
-import { scoreColor, softColor } from '@/utils/score-color';
-import { FACIAL_METRIC_INFO, type FacialMetricKey } from '@/services/landmark-metrics-service';
+import { formatScore } from '@/utils/format';
+import { scoreColor } from '@/utils/score-color';
 
 export type MetricDescriptions = Partial<Record<FacialMetricKey, string>>;
 
-interface FacialMetricsCardProps {
+/** Les mesures du visage : la valeur, sa place sur la regle, et l'explication quand on appuie. */
+export function FacialMetricsCard({
+  metrics,
+  metricDescriptions,
+}: {
   metrics: LandmarkMetrics;
-  /** Descriptions personnalisées (Gemini). Sinon on affiche le texte statique. */
+  /** Explications personnalisees ; sinon le texte general. */
   metricDescriptions?: MetricDescriptions | null;
-  colors: { text: string; textSecondary: string; tint: string; border: string };
-}
-
-function formatValue(key: FacialMetricKey, metrics: LandmarkMetrics): string {
-  const m = metrics[key];
-  if (!m) return '–';
-  if (key === 'faceThirds' && 'upper' in m) {
-    const t = m as LandmarkMetrics['faceThirds'];
-    return `${Math.round(t.upper)} % / ${Math.round(t.middle)} % / ${Math.round(t.lower)} %`;
-  }
-  if (typeof m === 'object' && 'value' in m) return String((m as { value: number }).value);
-  return '–';
-}
-
-function getScore(key: FacialMetricKey, metrics: LandmarkMetrics): number | null {
-  const m = metrics[key];
-  if (!m) return null;
-  if (key === 'faceThirds' && 'score' in m) return (m as LandmarkMetrics['faceThirds']).score;
-  if (typeof m === 'object' && 'score' in m) return (m as { score: number }).score;
-  return null;
-}
-
-export function FacialMetricsCard({ metrics, metricDescriptions, colors }: FacialMetricsCardProps) {
-  const [expandedKey, setExpandedKey] = useState<FacialMetricKey | null>(null);
-  const keys = Object.keys(metrics) as FacialMetricKey[];
+}) {
+  const colors = Colors[useColorScheme() ?? 'light'];
+  const { user } = useAuth();
+  const [openKey, setOpenKey] = useState<FacialMetricKey | null>(null);
+  const keys = FACIAL_METRIC_ORDER.filter((key) => metrics[key]);
 
   return (
     <Card style={styles.card}>
-      <ThemedText style={styles.sectionTitle}>Métriques faciales</ThemedText>
-      <ThemedText style={[styles.subtitle, { color: colors.textSecondary }]}>
-        Indépendantes du score. Appuie pour dérouler la description.
-      </ThemedText>
-      {keys.map((key) => {
+      {keys.map((key, i) => {
         const info = FACIAL_METRIC_INFO[key];
-        if (!info) return null;
-        const valueStr = formatValue(key, metrics);
-        const score = getScore(key, metrics);
-        const isExpanded = expandedKey === key;
-        const description = (metricDescriptions && metricDescriptions[key]) || info.description;
-
+        const score = metrics[key]?.score ?? 0;
+        const place = metricPosition(key, metrics, user?.gender);
+        const open = openKey === key;
         return (
-          <View key={key} style={styles.metricBlock}>
-            <Pressable
-              style={({ pressed }) => [
-                styles.row,
-                { backgroundColor: pressed ? colors.border + '40' : 'transparent' },
-              ]}
-              onPress={() => setExpandedKey(isExpanded ? null : key)}
-            >
-              <View style={styles.rowLeft}>
-                <ThemedText style={styles.label}>{info.label}</ThemedText>
-                <ThemedText style={[styles.value, { color: colors.tint }]}>
-                  {valueStr}
-                  {info.unit ? ` ${info.unit}` : ''}
-                </ThemedText>
-              </View>
-              <View style={styles.rowRight}>
-                {score != null && (
-                  <View style={[styles.scoreBadge, { backgroundColor: softColor(scoreColor(score, 100)) }]}>
-                    <ThemedText style={[styles.scoreText, { color: scoreColor(score, 100) }]}>{score}</ThemedText>
-                  </View>
-                )}
-                <IconSymbol
-                  name={isExpanded ? 'chevron.up' : 'chevron.down'}
-                  size={20}
-                  color={colors.textSecondary}
-                />
-              </View>
-            </Pressable>
-            {isExpanded && (
-              <View style={[styles.expandedContent, { borderLeftColor: colors.tint + '60' }]}>
-                <View style={styles.idealRow}>
-                  <ThemedText style={[styles.idealLabel, { color: colors.textSecondary }]}>
-                    Fourchette idéale
-                  </ThemedText>
-                  <ThemedText style={styles.idealValue}>{info.ideal}</ThemedText>
-                </View>
-                <ThemedText style={[styles.descriptionText, { color: colors.text }]}>
-                  {description}
-                </ThemedText>
+          <Pressable
+            key={key}
+            onPress={() => setOpenKey(open ? null : key)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: open }}
+            style={[styles.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
+          >
+            <View style={styles.header}>
+              <Text style={[styles.label, { color: colors.text }]} numberOfLines={1}>
+                {info.label}
+              </Text>
+              <Text style={[styles.value, { color: colors.text }]}>{formatMetric(key, metrics)}</Text>
+              <IconSymbol name={open ? 'chevron.up' : 'chevron.down'} size={18} color={colors.textSecondary} />
+            </View>
+            {place && <ReferenceRuler {...place} color={scoreColor(score, 100)} style={styles.ruler} />}
+            {open && (
+              <View style={styles.detail}>
+                <Text style={[styles.reference, { color: colors.text }]}>
+                  Repère : {metricReference(key, user?.gender)} · Note {formatScore(score / 10)}
+                </Text>
+                <Text style={[styles.description, { color: colors.textSecondary }]}>
+                  {metricDescriptions?.[key] || info.description}
+                </Text>
               </View>
             )}
-          </View>
+          </Pressable>
         );
       })}
     </Card>
@@ -105,76 +78,40 @@ export function FacialMetricsCard({ metrics, metricDescriptions, colors }: Facia
 
 const styles = StyleSheet.create({
   card: {
-    marginBottom: 16,
-    padding: 16,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  subtitle: {
-    fontSize: 13,
-    marginBottom: 12,
-  },
-  metricBlock: {
-    marginBottom: 4,
+    paddingVertical: 4,
   },
   row: {
+    paddingVertical: 14,
+  },
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-    paddingHorizontal: 4,
-    borderRadius: 8,
-  },
-  rowLeft: {
-    flex: 1,
-  },
-  rowRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   label: {
-    fontSize: 14,
-    marginBottom: 2,
+    flex: 1,
+    fontSize: 16,
+    lineHeight: 22,
   },
   value: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '700',
+  },
+  ruler: {
+    marginTop: 8,
+  },
+  detail: {
+    marginTop: 10,
+  },
+  reference: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '600',
+  },
+  description: {
+    marginTop: 4,
     fontSize: 15,
-    fontWeight: '600',
-  },
-  scoreBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-  scoreText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  expandedContent: {
-    marginLeft: 8,
-    paddingLeft: 12,
-    paddingVertical: 10,
-    paddingRight: 4,
-    borderLeftWidth: 3,
-    borderRadius: 4,
-  },
-  idealRow: {
-    marginBottom: 8,
-  },
-  idealLabel: {
-    fontSize: 11,
-    textTransform: 'uppercase',
-    marginBottom: 2,
-  },
-  idealValue: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  descriptionText: {
-    fontSize: 14,
     lineHeight: 22,
   },
 });

@@ -1,7 +1,13 @@
 /**
- * BeautyScore — identite "La beaute, mesuree."
- * Style Apple : blanc, gris perle, graphite. Une seule couleur signature : l'indigo Halo,
- * reservee a la marque, aux boutons et a l'essentiel.
+ * BeautyScore — les regles visuelles de l'app.
+ *
+ * Trois signes de la marque, et pas plus :
+ * - le Halo : l'anneau qui porte la note ;
+ * - la Regle (components/ui/ruler.tsx) : des graduations a la place des barres de progression ;
+ * - la photo en noir et blanc teinte d'encre, partout ou l'on montre un visage de reference.
+ *
+ * Une seule couleur signature, l'indigo Halo : la marque, les boutons, l'essentiel.
+ * Pas d'emoji, pas de degrade, pas de pastille coloree autour des icones, pas d'ombre portee.
  * Le rouge est reserve aux problemes et aux notes basses, l'orange aux notes moyennes,
  * le vert aux bonnes notes et au potentiel (voir utils/score-color.ts).
  */
@@ -15,7 +21,7 @@ const HALO_DARK = '#7D7AFF';
 export const Colors = {
   light: {
     text: '#1D1D1F',
-    textSecondary: '#86868B',
+    textSecondary: '#6E6E76',
     /** Fond des ecrans (gris perle, comme les listes groupees iOS). */
     background: '#F5F5F7',
     /** Surfaces secondaires (champs, pastilles) posees sur une carte blanche. */
@@ -33,6 +39,8 @@ export const Colors = {
     tabIconDefault: '#86868B',
     tabIconSelected: HALO,
     border: '#E8E8ED',
+    /** Graduations vides de la Regle. */
+    rule: '#D2D2DA',
     shadow: '#000000',
     success: '#34C759',
     warning: '#FF9500',
@@ -53,6 +61,7 @@ export const Colors = {
     tabIconDefault: '#98989D',
     tabIconSelected: HALO_DARK,
     border: '#38383A',
+    rule: '#48484C',
     shadow: '#000000',
     success: '#30D158',
     warning: '#FFD60A',
@@ -61,16 +70,15 @@ export const Colors = {
 };
 
 /**
- * Famille Inter par graisse (chargee dans app/_layout.tsx).
+ * Schibsted Grotesk, une famille par graisse (chargee dans app/_layout.tsx).
  * Sur Android, une police personnalisee ne gere pas fontWeight : on choisit la famille.
  */
-export const InterFamily = {
-  '300': 'Inter_300Light',
-  '400': 'Inter_400Regular',
-  '500': 'Inter_500Medium',
-  '600': 'Inter_600SemiBold',
-  '700': 'Inter_700Bold',
-  '800': 'Inter_800ExtraBold',
+export const FontFamily = {
+  '400': 'SchibstedGrotesk_400Regular',
+  '500': 'SchibstedGrotesk_500Medium',
+  '600': 'SchibstedGrotesk_600SemiBold',
+  '700': 'SchibstedGrotesk_700Bold',
+  '800': 'SchibstedGrotesk_800ExtraBold',
 } as const;
 
 export const Fonts = Platform.select({

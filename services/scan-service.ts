@@ -1,3 +1,5 @@
+import { DESIGN_PREVIEW, isPreviewPremium } from '@/config/design-preview';
+import { PREVIEW_SCANS, PREVIEW_TEXTS } from '@/config/preview-scans';
 import {
   collection,
   addDoc,
@@ -149,6 +151,7 @@ export async function getUserScans(
   userId: string,
   maxResults: number = 50
 ): Promise<ScanWithId[]> {
+  if (DESIGN_PREVIEW) return PREVIEW_SCANS;
   try {
     const scansRef = collection(db, 'users', userId, 'scans');
     const q = query(scansRef, orderBy('createdAt', 'desc'), limit(maxResults));
@@ -159,6 +162,7 @@ export async function getUserScans(
       scans.push({
         id: doc.id,
         ...doc.data(),
+        landmarkMetrics: currentMetrics(doc.data().landmarkMetrics),
       } as ScanWithId);
     });
 
@@ -167,6 +171,14 @@ export async function getUserScans(
     console.error('Error getting user scans:', error);
     return [];
   }
+}
+
+/**
+ * Les scans d'avant la version 1.7 ont des mesures calculees sur une mauvaise largeur de visage
+ * (reconnaissables a leur « tiers superieur ») : on ne les affiche plus.
+ */
+function currentMetrics(metrics?: LandmarkMetrics): LandmarkMetrics | undefined {
+  return metrics && metrics.faceThirds?.upper === undefined ? metrics : undefined;
 }
 
 // Interface pour le dernier scan (conseils / Dernier scan)
@@ -187,6 +199,11 @@ export interface LastScanData {
 
 // Recupere uniquement le dernier scan pour la page Conseils
 export async function getLastScan(userId: string): Promise<LastScanData | null> {
+  if (DESIGN_PREVIEW) {
+    return isPreviewPremium()
+      ? { ...PREVIEW_SCANS[0], summary: PREVIEW_TEXTS.summary, looksmaxingTips: PREVIEW_TEXTS.tips }
+      : PREVIEW_SCANS[0];
+  }
   try {
     const scansRef = collection(db, 'users', userId, 'scans');
     const q = query(scansRef, orderBy('createdAt', 'desc'), limit(1));
@@ -210,7 +227,7 @@ export async function getLastScan(userId: string): Promise<LastScanData | null> 
       looksmaxingTips: Array.isArray(data.looksmaxingTips) ? data.looksmaxingTips : undefined,
       rawAttributes: data.rawAttributes,
       detailedScores: data.detailedScores,
-      landmarkMetrics: data.landmarkMetrics,
+      landmarkMetrics: currentMetrics(data.landmarkMetrics),
       metricDescriptions: data.metricDescriptions,
     };
   } catch (error) {

@@ -226,7 +226,7 @@
     "projectionsDesc": "Ton évolution estimée",
     "actionPlan": "Plan d'action",
     "actionPlanDesc": "Conseils sur-mesure",
-    "metrics8": "8 métriques",
+    "metrics8": "11 mesures",
     "metrics8Desc": "Analyse complète",
     "recommended": "Recommandé",
     "unlimited": "Mode Transformation",
@@ -351,16 +351,16 @@
   },
   "programmes": {
     "title": "Programmes",
-    "subtitle": "Sélectionne un programme et coche tes tâches chaque jour.",
+    "subtitle": "Quatre semaines par zone, quelques minutes par jour.",
     "duration": "4 semaines",
-    "tasksCompleted": "tâches complétées",
+    "tasksCompleted": "tâches faites",
     "startProgram": "Commencer ce programme",
     "unlockAll": "Débloquer tous les programmes",
-    "unlockAllDesc": "Accède aux 10 programmes avec le mode Transformation",
+    "unlockAllDesc": "Accède aux 10 programmes",
     "resetTitle": "Réinitialiser le programme ?",
     "resetDesc": "Ta progression sera perdue et le programme repartira de zéro.",
     "reset": "Réinitialiser",
     "cancel": "Annuler",
-    "programCompleted": "Programme terminé — scannes à nouveau pour voir ton évolution !"
+    "programCompleted": "Programme terminé. Refais un scan pour mesurer la différence."
   }
 }

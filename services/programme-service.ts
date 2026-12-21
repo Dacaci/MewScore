@@ -1,4 +1,5 @@
 import { doc, getDoc, setDoc, updateDoc, Timestamp } from 'firebase/firestore';
+import { DESIGN_PREVIEW } from '@/config/design-preview';
 import { db } from '@/config/firebase';
 
 export interface ProgrammeProgress {
@@ -10,6 +11,12 @@ export async function getProgrammeProgress(
   userId: string,
   programmeId: string
 ): Promise<ProgrammeProgress | null> {
+  // Mode apercu : un seul programme commence, pour voir les deux etats.
+  if (DESIGN_PREVIEW) {
+    return programmeId === 'yeux'
+      ? { startedAt: Timestamp.now(), checkedTasks: ['yeux_w1_t1', 'yeux_w1_t2', 'yeux_w1_t3', 'yeux_w2_t1'] }
+      : null;
+  }
   try {
     const ref = doc(db, 'users', userId, 'programmeProgress', programmeId);
     const snap = await getDoc(ref);

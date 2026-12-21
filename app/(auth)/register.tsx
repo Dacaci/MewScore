@@ -4,6 +4,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -13,11 +14,13 @@ import { Link, useRouter } from 'expo-router';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
+import { ScreenHeader } from '@/components/ui/screen-header';
 import { GoogleSignInButton } from '@/components/ui/google-sign-in-button';
 import { useAuth } from '@/contexts/auth-context';
 import { useOnboarding } from '@/contexts/onboarding-context';
 import { useGoogleAuth } from '@/hooks/use-google-auth';
-import { Colors } from '@/constants/theme';
+import { Layout, Radius } from '@/constants/layout';
+import { Colors, FontFamily } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { UserGender } from '@/types/firebase';
 
@@ -46,23 +49,23 @@ export default function RegisterScreen() {
       }
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Une erreur est survenue';
-      Alert.alert('Erreur Google', errorMessage);
+      Alert.alert('Connexion Google impossible', errorMessage);
     }
   };
 
   const handleRegister = async () => {
     if (!email.trim() || !password.trim() || !confirmPassword.trim()) {
-      Alert.alert('Erreur', 'Remplis tous les champs.');
+      Alert.alert('Il manque quelque chose', 'Remplis tous les champs.');
       return;
     }
 
     if (password !== confirmPassword) {
-      Alert.alert('Erreur', 'Les mots de passe ne correspondent pas');
+      Alert.alert('Mots de passe différents', 'Écris deux fois le même mot de passe.');
       return;
     }
 
     if (password.length < 6) {
-      Alert.alert('Erreur', 'Le mot de passe doit contenir au moins 6 caractères.');
+      Alert.alert('Mot de passe trop court', 'Le mot de passe doit contenir au moins 6 caractères.');
       return;
     }
 
@@ -75,7 +78,7 @@ export default function RegisterScreen() {
       router.replace('/(tabs)');
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Une erreur est survenue';
-      Alert.alert('Erreur d\'inscription', errorMessage);
+      Alert.alert('Compte non créé', errorMessage);
     }
   };
 
@@ -84,14 +87,15 @@ export default function RegisterScreen() {
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}>
-        <View style={styles.header}>
-          <ThemedText type="title" style={styles.title}>
-            Créer un compte
-          </ThemedText>
-          <ThemedText style={styles.subtitle}>
-            Rejoins BeautyScore et obtiens 3 scans gratuits
-          </ThemedText>
-        </View>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+        <ScreenHeader
+          title="Créer un compte"
+          subtitle="Garde tes scans et ton abonnement, même si tu changes de téléphone."
+          onBack={router.canGoBack() ? () => router.back() : undefined}
+        />
 
         <View style={styles.form}>
           <GoogleSignInButton
@@ -101,9 +105,9 @@ export default function RegisterScreen() {
           />
 
           <View style={styles.divider}>
-            <View style={[styles.dividerLine, { backgroundColor: colors.icon }]} />
+            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
             <ThemedText style={styles.dividerText}>ou</ThemedText>
-            <View style={[styles.dividerLine, { backgroundColor: colors.icon }]} />
+            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
           </View>
 
           <View style={styles.inputContainer}>
@@ -114,10 +118,9 @@ export default function RegisterScreen() {
                 {
                   backgroundColor: colors.card,
                   color: colors.text,
-                  borderColor: colors.border,
                 },
               ]}
-              placeholder="votre@email.com"
+              placeholder="ton@email.com"
               placeholderTextColor={colors.textSecondary}
               value={email}
               onChangeText={setEmail}
@@ -135,7 +138,6 @@ export default function RegisterScreen() {
                 {
                   backgroundColor: colors.card,
                   color: colors.text,
-                  borderColor: colors.border,
                 },
               ]}
               placeholder="Minimum 6 caractères"
@@ -154,10 +156,9 @@ export default function RegisterScreen() {
                 {
                   backgroundColor: colors.card,
                   color: colors.text,
-                  borderColor: colors.border,
                 },
               ]}
-              placeholder="Confirmez votre mot de passe"
+              placeholder="Le même mot de passe"
               placeholderTextColor={colors.textSecondary}
               value={confirmPassword}
               onChangeText={setConfirmPassword}
@@ -166,9 +167,10 @@ export default function RegisterScreen() {
           </View>
 
           <Button
-            title={isLoading ? 'Création…' : 'Créer mon compte'}
+            title="Créer mon compte"
+            variant="accent"
             onPress={handleRegister}
-            disabled={isLoading}
+            loading={isLoading}
             style={styles.button}
           />
         </View>
@@ -183,6 +185,7 @@ export default function RegisterScreen() {
             </Pressable>
           </Link>
         </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </ThemedView>
   );
@@ -194,17 +197,10 @@ const styles = StyleSheet.create({
   },
   keyboardView: {
     flex: 1,
-    paddingHorizontal: 24,
-    paddingTop: 80,
   },
-  header: {
-    marginBottom: 32,
-  },
-  title: {
-    marginBottom: 8,
-  },
-  subtitle: {
-    opacity: 0.7,
+  content: {
+    paddingHorizontal: Layout.screenPaddingHorizontal,
+    paddingBottom: 40,
   },
   form: {
     gap: 16,
@@ -217,7 +213,6 @@ const styles = StyleSheet.create({
   dividerLine: {
     flex: 1,
     height: 1,
-    opacity: 0.3,
   },
   dividerText: {
     opacity: 0.5,
@@ -231,10 +226,10 @@ const styles = StyleSheet.create({
   },
   input: {
     height: 52,
-    borderRadius: 12,
+    borderRadius: Radius.control,
     paddingHorizontal: 16,
     fontSize: 16,
-    borderWidth: 1,
+    fontFamily: FontFamily['400'],
   },
   button: {
     marginTop: 8,

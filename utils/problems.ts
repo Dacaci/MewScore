@@ -7,7 +7,7 @@ export const MAX_PROBLEMS = 6;
 /** Une zone sous ce seuil (sur 100) compte comme un probleme. */
 const ZONE_THRESHOLD = 75;
 
-/** Formulation d'un probleme pour chaque zone notee. Les cheveux (note par defaut) ne comptent pas. */
+/** Formulation d'un probleme pour chaque zone notee. Les cheveux n'en font pas partie : ils ne sont pas toujours notes. */
 const ZONE_PROBLEMS: Partial<Record<keyof DetailedScores, string>> = {
   eyeArea: 'Cernes et regard fatigué',
   skin: 'Grain de peau irrégulier',
@@ -60,9 +60,9 @@ export function collectProblems(
   if (scores) {
     const zones = (Object.keys(ZONE_PROBLEMS) as (keyof DetailedScores)[])
       .filter((k) => typeof scores[k] === 'number')
-      .sort((a, b) => scores[a] - scores[b]);
+      .sort((a, b) => (scores[a] ?? 0) - (scores[b] ?? 0));
     // D'abord les zones vraiment faibles, puis les plus basses pour atteindre le minimum.
-    zones.filter((k) => scores[k] < ZONE_THRESHOLD).forEach((k) => add(ZONE_PROBLEMS[k]!));
+    zones.filter((k) => (scores[k] ?? 100) < ZONE_THRESHOLD).forEach((k) => add(ZONE_PROBLEMS[k]!));
     for (const k of zones) {
       if (out.length >= MIN_PROBLEMS) break;
       add(ZONE_PROBLEMS[k]!);

@@ -254,8 +254,8 @@ export default function PaywallScreen() {
                 ]}
               >
                 {/* Rouge reserve aux problemes : l'alerte "facteurs limitants" est rouge. */}
-                <View style={[styles.benefitIcon, { backgroundColor: isAlert ? 'rgba(255, 59, 48, 0.12)' : colors.tintSoft }]}>
-                  <IconSymbol name={b.icon} size={15} color={isAlert ? ALERT_RED : colors.tint} />
+                <View style={styles.benefitIcon}>
+                  <IconSymbol name={b.icon} size={19} color={isAlert ? ALERT_RED : colors.tint} />
                 </View>
                 <Text style={[styles.benefitTitle, { color: colors.text }]} numberOfLines={1}>
                   {b.title}

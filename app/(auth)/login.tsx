@@ -4,6 +4,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -13,10 +14,12 @@ import { Link, useRouter } from 'expo-router';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
+import { ScreenHeader } from '@/components/ui/screen-header';
 import { GoogleSignInButton } from '@/components/ui/google-sign-in-button';
 import { useAuth } from '@/contexts/auth-context';
 import { useGoogleAuth } from '@/hooks/use-google-auth';
-import { Colors } from '@/constants/theme';
+import { Layout, Radius } from '@/constants/layout';
+import { Colors, FontFamily } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export default function LoginScreen() {
@@ -38,13 +41,13 @@ export default function LoginScreen() {
       }
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Une erreur est survenue';
-      Alert.alert('Erreur Google', errorMessage);
+      Alert.alert('Connexion Google impossible', errorMessage);
     }
   };
 
   const handleLogin = async () => {
     if (!email.trim() || !password.trim()) {
-      Alert.alert('Erreur', 'Remplis tous les champs.');
+      Alert.alert('Il manque quelque chose', 'Remplis tous les champs.');
       return;
     }
 
@@ -53,7 +56,7 @@ export default function LoginScreen() {
       router.replace('/(tabs)');
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Une erreur est survenue';
-      Alert.alert('Erreur de connexion', errorMessage);
+      Alert.alert('Connexion impossible', errorMessage);
     }
   };
 
@@ -62,14 +65,15 @@ export default function LoginScreen() {
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}>
-        <View style={styles.header}>
-          <ThemedText type="title" style={styles.title}>
-            Connexion
-          </ThemedText>
-          <ThemedText style={styles.subtitle}>
-            Connecte-toi pour accéder à BeautyScore
-          </ThemedText>
-        </View>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+        <ScreenHeader
+          title="Connexion"
+          subtitle="Retrouve tes scans et ton abonnement."
+          onBack={router.canGoBack() ? () => router.back() : undefined}
+        />
 
         <View style={styles.form}>
           <GoogleSignInButton
@@ -78,9 +82,9 @@ export default function LoginScreen() {
           />
 
           <View style={styles.divider}>
-            <View style={[styles.dividerLine, { backgroundColor: colors.icon }]} />
+            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
             <ThemedText style={styles.dividerText}>ou</ThemedText>
-            <View style={[styles.dividerLine, { backgroundColor: colors.icon }]} />
+            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
           </View>
 
           <View style={styles.inputContainer}>
@@ -91,10 +95,9 @@ export default function LoginScreen() {
                 {
                   backgroundColor: colors.card,
                   color: colors.text,
-                  borderColor: colors.border,
                 },
               ]}
-              placeholder="votre@email.com"
+              placeholder="ton@email.com"
               placeholderTextColor={colors.textSecondary}
               value={email}
               onChangeText={setEmail}
@@ -112,10 +115,9 @@ export default function LoginScreen() {
                 {
                   backgroundColor: colors.card,
                   color: colors.text,
-                  borderColor: colors.border,
                 },
               ]}
-              placeholder="Votre mot de passe"
+              placeholder="Ton mot de passe"
               placeholderTextColor={colors.textSecondary}
               value={password}
               onChangeText={setPassword}
@@ -124,9 +126,10 @@ export default function LoginScreen() {
           </View>
 
           <Button
-            title={isLoading ? 'Connexion…' : 'Se connecter'}
+            title="Se connecter"
+            variant="accent"
             onPress={handleLogin}
-            disabled={isLoading}
+            loading={isLoading}
             style={styles.button}
           />
         </View>
@@ -141,6 +144,7 @@ export default function LoginScreen() {
             </Pressable>
           </Link>
         </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </ThemedView>
   );
@@ -152,17 +156,10 @@ const styles = StyleSheet.create({
   },
   keyboardView: {
     flex: 1,
-    paddingHorizontal: 24,
-    paddingTop: 80,
   },
-  header: {
-    marginBottom: 48,
-  },
-  title: {
-    marginBottom: 8,
-  },
-  subtitle: {
-    opacity: 0.7,
+  content: {
+    paddingHorizontal: Layout.screenPaddingHorizontal,
+    paddingBottom: 40,
   },
   form: {
     gap: 20,
@@ -175,7 +172,6 @@ const styles = StyleSheet.create({
   dividerLine: {
     flex: 1,
     height: 1,
-    opacity: 0.3,
   },
   dividerText: {
     opacity: 0.5,
@@ -189,10 +185,10 @@ const styles = StyleSheet.create({
   },
   input: {
     height: 52,
-    borderRadius: 12,
+    borderRadius: Radius.control,
     paddingHorizontal: 16,
     fontSize: 16,
-    borderWidth: 1,
+    fontFamily: FontFamily['400'],
   },
   button: {
     marginTop: 12,

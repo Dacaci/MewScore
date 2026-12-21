@@ -45,7 +45,7 @@ const PREVIEW_USER: User = {
   isPremium: false,
   detailedReportsRemaining: 0,
   currentStreak: 12,
-  bestScore: 8.1,
+  bestScore: 6.8,
   totalScans: 6,
 };
 

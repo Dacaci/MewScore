@@ -18,6 +18,10 @@ export function ThemedText({
   ...rest
 }: ThemedTextProps) {
   const color = useThemeColor({ light: lightColor, dark: darkColor }, 'text');
+  // Une taille changee sans interligne garderait celui de base et couperait les grands chiffres.
+  const flat = StyleSheet.flatten(style);
+  const autoLine =
+    flat?.fontSize && !flat.lineHeight ? { lineHeight: Math.round(flat.fontSize * 1.35) } : undefined;
 
   return (
     <Text
@@ -28,6 +32,7 @@ export function ThemedText({
         type === 'defaultSemiBold' ? styles.defaultSemiBold : undefined,
         type === 'subtitle' ? styles.subtitle : undefined,
         type === 'link' ? styles.link : undefined,
+        autoLine,
         style,
       ]}
       {...rest}
@@ -51,7 +56,7 @@ const styles = StyleSheet.create({
     fontSize: 34,
     fontWeight: '700',
     lineHeight: 40,
-    letterSpacing: -0.8,
+    letterSpacing: -1.1,
   },
   subtitle: {
     fontSize: 22,

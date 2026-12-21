@@ -20,8 +20,13 @@ export interface FacePoint {
   y: number;
 }
 
-/** Positions des zones du visage, en pixels de la photo analysee. */
+/**
+ * Positions des zones du visage, de 0 a 1 par rapport a la photo (0,5 = le milieu).
+ * Elles restent justes quelle que soit la taille a laquelle le telephone affiche la photo.
+ */
 export interface FaceMap {
+  /** Largeur / hauteur de la photo analysee. */
+  photoRatio: number;
   rect: { left: number; top: number; width: number; height: number };
   spots: Record<FaceSpot, FacePoint>;
 }
@@ -31,30 +36,41 @@ const mid = (a: FacePoint, b: FacePoint): FacePoint => ({ x: (a.x + b.x) / 2, y:
 /** Construit la carte du visage a partir des points renvoyes par l'analyse. */
 export function buildFaceMap(
   rect: FaceMap['rect'],
-  landmark?: FacePPLandmark,
+  landmark: FacePPLandmark | undefined,
+  photo: { width: number; height: number },
 ): FaceMap | undefined {
-  if (!landmark) return undefined;
+  if (!landmark || !photo.width || !photo.height) return undefined;
   try {
     const l = landmark;
     const eyeGap = Math.abs(l.right_eye_center.x - l.left_eye_center.x) || rect.width * 0.35;
     const below = eyeGap * 0.28;
     const browTop = Math.min(l.left_eyebrow_upper_middle.y, l.right_eyebrow_upper_middle.y);
+    const spots: Record<FaceSpot, FacePoint> = {
+      forehead: { x: (l.left_eye_center.x + l.right_eye_center.x) / 2, y: browTop - eyeGap * 0.45 },
+      leftBrow: l.left_eyebrow_upper_middle,
+      rightBrow: l.right_eyebrow_upper_middle,
+      leftUnderEye: { x: l.left_eye_bottom.x, y: l.left_eye_bottom.y + below },
+      rightUnderEye: { x: l.right_eye_bottom.x, y: l.right_eye_bottom.y + below },
+      leftCheek: mid(l.contour_left3, l.nose_left),
+      rightCheek: mid(l.contour_right3, l.nose_right),
+      nose: l.nose_tip,
+      mouth: mid(l.mouth_upper_lip_top, l.mouth_lower_lip_bottom),
+      chin: { x: l.contour_chin.x, y: l.contour_chin.y - eyeGap * 0.15 },
+      leftJaw: l.contour_left6,
+      rightJaw: l.contour_right6,
+    };
+    const relative = (p: FacePoint): FacePoint => ({ x: p.x / photo.width, y: p.y / photo.height });
     return {
-      rect,
-      spots: {
-        forehead: { x: (l.left_eye_center.x + l.right_eye_center.x) / 2, y: browTop - eyeGap * 0.45 },
-        leftBrow: l.left_eyebrow_upper_middle,
-        rightBrow: l.right_eyebrow_upper_middle,
-        leftUnderEye: { x: l.left_eye_bottom.x, y: l.left_eye_bottom.y + below },
-        rightUnderEye: { x: l.right_eye_bottom.x, y: l.right_eye_bottom.y + below },
-        leftCheek: mid(l.contour_left3, l.nose_left),
-        rightCheek: mid(l.contour_right3, l.nose_right),
-        nose: l.nose_tip,
-        mouth: mid(l.mouth_upper_lip_top, l.mouth_lower_lip_bottom),
-        chin: { x: l.contour_chin.x, y: l.contour_chin.y - eyeGap * 0.15 },
-        leftJaw: l.contour_left6,
-        rightJaw: l.contour_right6,
+      photoRatio: photo.width / photo.height,
+      rect: {
+        left: rect.left / photo.width,
+        top: rect.top / photo.height,
+        width: rect.width / photo.width,
+        height: rect.height / photo.height,
       },
+      spots: Object.fromEntries(
+        (Object.keys(spots) as FaceSpot[]).map((key) => [key, relative(spots[key])]),
+      ) as Record<FaceSpot, FacePoint>,
     };
   } catch {
     return undefined;
@@ -95,5 +111,5 @@ export function placeProblems(problems: string[]): { label: string; spot: FaceSp
 /** Libelle court pour une etiquette posee sur la photo ("Cernes marqués - prioritaire" -> "Cernes marqués"). */
 function shortLabel(text: string): string {
   const cleaned = text.split(/ [-–—(:]/)[0].trim();
-  return cleaned.length > 22 ? `${cleaned.slice(0, 21).trim()}…` : cleaned;
+  return cleaned;
 }

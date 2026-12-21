@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
@@ -17,15 +17,20 @@ const PROMISES = [
 /** Bienvenue : un seul ecran, puis 3 questions et le scan. Aucune inscription. */
 export default function OnboardingWelcome() {
   const router = useRouter();
+  const { height } = useWindowDimensions();
   const colors = Colors.light;
 
+  // Petit telephone : l'anneau retrecit pour que rien ne se chevauche.
+  const small = height < 700;
+  const haloSize = Math.max(84, Math.min(184, height - 604));
+
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.container, small && styles.containerSmall, { backgroundColor: colors.background }]}>
       <StatusBar style="dark" />
 
       <View style={styles.hero}>
-        <Halo value={7.8} max={10} size={184} delay={350}>
-          <Text style={[styles.heroScore, { color: colors.text }]}>7,8</Text>
+        <Halo value={7.8} max={10} size={haloSize} delay={350}>
+          <Text style={[styles.heroScore, { color: colors.text, fontSize: Math.round(haloSize / 4) }]}>7,8</Text>
         </Halo>
         <Text style={[styles.brand, { color: colors.textSecondary }]}>BeautyScore</Text>
         <Text style={[styles.title, { color: colors.text }]}>Découvre ta note de beauté.</Text>
@@ -38,7 +43,7 @@ export default function OnboardingWelcome() {
         {PROMISES.map((p, i) => (
           <View
             key={p.text}
-            style={[styles.promiseRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
+            style={[styles.promiseRow, small && styles.promiseRowSmall, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
           >
             <IconSymbol name={p.icon} size={20} color={colors.tint} />
             <Text style={[styles.promiseText, { color: colors.text }]}>{p.text}</Text>
@@ -67,20 +72,26 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     paddingHorizontal: 20,
-    paddingTop: 72,
-    paddingBottom: 36,
+    paddingTop: 56,
+    paddingBottom: 28,
     justifyContent: 'space-between',
+  },
+  containerSmall: {
+    paddingTop: 40,
+    paddingBottom: 16,
+  },
+  promiseRowSmall: {
+    paddingVertical: 9,
   },
   hero: {
     alignItems: 'center',
   },
   heroScore: {
-    fontSize: 46,
     fontWeight: '600',
     letterSpacing: -1.5,
   },
   brand: {
-    marginTop: 18,
+    marginTop: 14,
     fontSize: 15,
     fontWeight: '600',
     letterSpacing: 0.2,
@@ -101,7 +112,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   promises: {
-    borderRadius: 18,
+    borderRadius: 20,
     paddingHorizontal: 16,
   },
   promiseRow: {

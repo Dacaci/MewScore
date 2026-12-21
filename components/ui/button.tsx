@@ -1,14 +1,17 @@
-import { Pressable, StyleSheet, ViewStyle, TextStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, ViewStyle, TextStyle } from 'react-native';
 import { Text } from '@/components/ui/text';
+import { Radius } from '@/constants/layout';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 interface ButtonProps {
   title: string;
   onPress: () => void;
-  /** primary = graphite (action principale) · accent = corail Halo · outline / secondary = discrets */
+  /** primary = graphite (action principale) · accent = indigo Halo · outline / secondary = discrets */
   variant?: 'primary' | 'accent' | 'outline' | 'secondary';
   disabled?: boolean;
+  /** Action en cours : le texte laisse place a un indicateur, le bouton ne reagit plus. */
+  loading?: boolean;
   style?: ViewStyle;
   textStyle?: TextStyle;
   accessibilityLabel?: string;
@@ -17,8 +20,9 @@ interface ButtonProps {
 export function Button({
   title,
   onPress,
-  variant = 'primary',
+  variant = 'accent',
   disabled = false,
+  loading = false,
   style,
   textStyle,
   accessibilityLabel,
@@ -37,7 +41,8 @@ export function Button({
   return (
     <Pressable
       onPress={onPress}
-      disabled={disabled}
+      disabled={disabled || loading}
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
       style={({ pressed }) => [
@@ -47,7 +52,11 @@ export function Button({
         pressed && styles.pressed,
         style,
       ]}>
-      <Text style={[styles.text, { color: v.text }, textStyle]}>{title}</Text>
+      {loading ? (
+        <ActivityIndicator color={v.text} />
+      ) : (
+        <Text style={[styles.text, { color: v.text }, textStyle]}>{title}</Text>
+      )}
     </Pressable>
   );
 }
@@ -57,7 +66,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
     paddingVertical: 15,
     paddingHorizontal: 24,
-    borderRadius: 14,
+    borderRadius: Radius.control,
     alignItems: 'center',
     justifyContent: 'center',
   },

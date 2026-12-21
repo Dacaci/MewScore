@@ -5,13 +5,12 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import {
   useFonts,
-  Inter_300Light,
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  Inter_800ExtraBold,
-} from '@expo-google-fonts/inter';
+  SchibstedGrotesk_400Regular,
+  SchibstedGrotesk_500Medium,
+  SchibstedGrotesk_600SemiBold,
+  SchibstedGrotesk_700Bold,
+  SchibstedGrotesk_800ExtraBold,
+} from '@expo-google-fonts/schibsted-grotesk';
 import 'react-native-reanimated';
 import '@/config/i18n';
 
@@ -21,7 +20,7 @@ import { ThemeProvider, useTheme } from '@/contexts/theme-context';
 import { initRevenueCat } from '@/services/revenuecat-init';
 import { Colors } from '@/constants/theme';
 
-// Garde l'ecran de demarrage le temps de charger la police Inter.
+// Garde l'ecran de demarrage le temps de charger la police.
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export const unstable_settings = {
@@ -107,9 +106,9 @@ function RootLayoutContent() {
         <Stack.Screen name="scanner" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
         <Stack.Screen name="result" options={{ headerShown: false }} />
         <Stack.Screen name="analysis" options={{ headerShown: false }} />
+        <Stack.Screen name="programme/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="paywall" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="save-account" options={{ headerShown: false, presentation: 'modal' }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
       </Stack>
       <StatusBar style={isDark ? 'light' : 'dark'} />
     </NavigationThemeProvider>
@@ -118,12 +117,11 @@ function RootLayoutContent() {
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
-    Inter_300Light,
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
-    Inter_800ExtraBold,
+    SchibstedGrotesk_400Regular,
+    SchibstedGrotesk_500Medium,
+    SchibstedGrotesk_600SemiBold,
+    SchibstedGrotesk_700Bold,
+    SchibstedGrotesk_800ExtraBold,
   });
 
   useEffect(() => {

@@ -5,15 +5,14 @@ import { useFocusEffect } from 'expo-router';
 import { Card } from '@/components/ui/card';
 import { HiddenText } from '@/components/ui/hidden-text';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { Ruler } from '@/components/ui/ruler';
 import { Text } from '@/components/ui/text';
 import { Colors, HALO } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { loadProgram, PROGRAM_DAYS, toggleTask, type ProgramState } from '@/services/daily-routine';
 import type { DetailedScores } from '@/types/firebase';
 import { formatScore } from '@/utils/format';
-import { SCORE_GREEN, softColor } from '@/utils/score-color';
-
-const STREAK_ORANGE = '#FF9500';
+import { SCORE_GREEN } from '@/utils/score-color';
 
 /**
  * Programme 30 jours de l'accueil : compte a rebours vers le potentiel, serie de jours,
@@ -54,7 +53,6 @@ export function ProgramCard({
 
   const allIds = state.tasks.map((t) => t.id);
   const doneCount = state.doneIds.filter((id) => allIds.includes(id)).length;
-  const progress = state.day / PROGRAM_DAYS;
 
   const onTask = async (taskId: string, index: number) => {
     if (!isPremium && index > 0) {
@@ -69,13 +67,15 @@ export function ProgramCard({
   return (
     <Card style={styles.card}>
       <View style={styles.header}>
-        <Text style={[styles.eyebrow, { color: colors.textSecondary }]}>PROGRAMME 30 JOURS</Text>
-        <View style={[styles.streak, { backgroundColor: softColor(STREAK_ORANGE, 0.14) }]}>
-          <IconSymbol name="flame.fill" size={13} color={STREAK_ORANGE} />
-          <Text style={[styles.streakText, { color: STREAK_ORANGE }]}>
-            {state.streak} {state.streak > 1 ? 'jours' : 'jour'}
-          </Text>
-        </View>
+        <Text style={[styles.eyebrow, { color: colors.textSecondary }]}>Programme 30 jours</Text>
+        {state.streak > 0 && (
+          <View style={styles.streak}>
+            <IconSymbol name="flame.fill" size={17} color={colors.tint} />
+            <Text style={[styles.streakText, { color: colors.text }]}>
+              {state.streak} {state.streak > 1 ? 'jours' : 'jour'}
+            </Text>
+          </View>
+        )}
       </View>
 
       <Text style={[styles.countdown, { color: colors.text }]}>
@@ -86,9 +86,7 @@ export function ProgramCard({
         <Text style={[styles.goalStrong, { color: SCORE_GREEN }]}>{formatScore(potential)}</Text>
       </Text>
 
-      <View style={[styles.track, { backgroundColor: colors.backgroundSecondary }]}>
-        <View style={[styles.fill, { width: `${Math.max(4, progress * 100)}%`, backgroundColor: HALO }]} />
-      </View>
+      <Ruler value={state.day} max={PROGRAM_DAYS} height={18} style={styles.ruler} />
       <View style={styles.trackLegend}>
         <Text style={[styles.trackText, { color: colors.textSecondary }]}>
           Jour {state.day} sur {PROGRAM_DAYS}
@@ -124,7 +122,7 @@ export function ProgramCard({
               <View
                 style={[
                   styles.check,
-                  done ? { backgroundColor: SCORE_GREEN } : { borderWidth: 2, borderColor: colors.border },
+                  done ? { backgroundColor: HALO } : { borderWidth: 2, borderColor: colors.rule },
                 ]}
               >
                 {done && <IconSymbol name="checkmark" size={14} color="#FFFFFF" />}
@@ -136,7 +134,7 @@ export function ProgramCard({
               </View>
             ) : (
               <Text
-                style={[styles.taskText, { color: done ? colors.textSecondary : colors.text }, done && styles.taskDone]}
+                style={[styles.taskText, { color: done ? colors.textSecondary : colors.text }]}
                 numberOfLines={2}
               >
                 {task.label}
@@ -166,26 +164,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   eyebrow: {
-    fontSize: 12,
+    fontSize: 15,
+    lineHeight: 21,
     fontWeight: '600',
-    letterSpacing: 0.8,
   },
   streak: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
   },
   streakText: {
     fontSize: 13,
     fontWeight: '700',
   },
   countdown: {
-    fontSize: 40,
+    fontSize: 44,
+    lineHeight: 50,
     fontWeight: '700',
-    letterSpacing: -1.5,
+    letterSpacing: -2,
     marginTop: 10,
   },
   goal: {
@@ -195,15 +191,8 @@ const styles = StyleSheet.create({
   goalStrong: {
     fontWeight: '700',
   },
-  track: {
-    height: 8,
-    borderRadius: 4,
-    overflow: 'hidden',
+  ruler: {
     marginTop: 16,
-  },
-  fill: {
-    height: '100%',
-    borderRadius: 4,
   },
   trackLegend: {
     flexDirection: 'row',
@@ -247,10 +236,8 @@ const styles = StyleSheet.create({
   },
   taskText: {
     flex: 1,
-    fontSize: 15,
-  },
-  taskDone: {
-    textDecorationLine: 'line-through',
+    fontSize: 16,
+    lineHeight: 22,
   },
   unlock: {
     flexDirection: 'row',

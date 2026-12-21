@@ -5,13 +5,14 @@ import { useRouter } from 'expo-router';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ScreenHeader, SectionTitle } from '@/components/ui/screen-header';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/contexts/theme-context';
 import { Colors } from '@/constants/theme';
-import { Layout } from '@/constants/layout';
+import { Layout, Radius } from '@/constants/layout';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { updateUserProfile } from '@/services/auth-service';
 import { AccountDeletionError, deleteAccount } from '@/services/account-service';
@@ -24,7 +25,7 @@ export default function ProfileScreen() {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const { user, userId, isAuthenticated, isLoading, isGuest, logout, refreshUserData } = useAuth();
-  const { themeMode, setThemeMode, isDark } = useTheme();
+  const { setThemeMode, isDark } = useTheme();
 
   const [showEditModal, setShowEditModal] = useState(false);
   const [editGender, setEditGender] = useState<UserGender | null>(user?.gender ?? null);
@@ -48,9 +49,8 @@ export default function ProfileScreen() {
       await updateUserProfile(userId, { gender: editGender, age: editAge });
       await refreshUserData();
       setShowEditModal(false);
-      Alert.alert('Enregistré', 'Tes infos ont été mises à jour.');
     } catch {
-      Alert.alert('Erreur', 'Impossible de mettre à jour tes infos.');
+      Alert.alert('Infos non enregistrées', 'Vérifie ta connexion internet, puis réessaie.');
     } finally {
       setIsSaving(false);
     }
@@ -137,7 +137,7 @@ export default function ProfileScreen() {
     return (
       <ThemedView style={styles.container}>
         <View style={styles.loadingCenter}>
-          <ThemedText>Chargement...</ThemedText>
+          <ActivityIndicator size="large" color={colors.tint} />
         </View>
       </ThemedView>
     );
@@ -145,146 +145,98 @@ export default function ProfileScreen() {
 
   if (!isAuthenticated) {
     return (
-      <ThemedView style={styles.container}>
-        <View style={styles.centered}>
-          <View style={[styles.iconContainer, { backgroundColor: colors.tint + '15' }]}>
-            <IconSymbol name="person.fill" size={48} color={colors.tint} />
-          </View>
-          <ThemedText type="subtitle" style={styles.title}>
-            Non connecté
-          </ThemedText>
-          <ThemedText style={[styles.description, { color: colors.textSecondary }]}>
-            Connecte-toi pour accéder à ton profil
-          </ThemedText>
-          <Button
-            title="Se connecter"
-            onPress={() => router.push('/(auth)/login')}
-            style={styles.loginButton}
-          />
-        </View>
+      <ThemedView style={[styles.container, styles.padded]}>
+        <ScreenHeader title="Profil" />
+        <EmptyState
+          title="Tu n’es pas connecté"
+          text="Connecte-toi pour retrouver tes scans et ton abonnement."
+          actionLabel="Se connecter"
+          onAction={() => router.push('/(auth)/login')}
+        />
       </ThemedView>
     );
   }
 
+  const divider = { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border };
+  const row = (label: string, value: string, first = false) => (
+    <View style={[styles.row, !first && divider]}>
+      <Text style={[styles.rowLabel, { color: colors.text }]}>{label}</Text>
+      <Text style={[styles.rowValue, { color: colors.textSecondary }]} numberOfLines={1}>
+        {value}
+      </Text>
+    </View>
+  );
+
   return (
     <ThemedView style={styles.container}>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={[styles.avatarLarge, { backgroundColor: colors.tint + '15' }]}>
-            <IconSymbol name="person.fill" size={40} color={colors.tint} />
-          </View>
-          <ThemedText type="title" style={styles.userName}>
-            {isGuest || !user?.email ? 'Invité' : user.email.split('@')[0]}
-          </ThemedText>
-          <ThemedText style={[styles.userEmail, { color: colors.textSecondary }]}>
-            {isGuest || !user?.email ? 'Compte non sauvegardé' : user.email}
-          </ThemedText>
-          <View style={[styles.statusBadge, { backgroundColor: user?.isPremium ? colors.tint : colors.backgroundSecondary }]}>
-            <ThemedText style={[styles.statusText, { color: user?.isPremium ? '#fff' : colors.textSecondary }]}>
-              {user?.isPremium ? 'Premium' : 'Gratuit'}
-            </ThemedText>
-          </View>
-        </View>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <ScreenHeader
+          title="Profil"
+          subtitle={isGuest || !user?.email ? 'Invité, compte non sauvegardé' : user.email}
+        />
 
-        {/* Invite : proposer de sauvegarder le compte */}
+        {/* Invite : la premiere chose a faire est de sauvegarder le compte */}
         {isGuest && (
-          <Card style={styles.card}>
-            <View style={styles.cardHeader}>
-              <View style={[styles.cardIcon, { backgroundColor: colors.tintSoft }]}>
-                <IconSymbol name="checkmark.shield.fill" size={20} color={colors.tint} />
-              </View>
-              <ThemedText type="defaultSemiBold">Sauvegarde ton compte</ThemedText>
-            </View>
-            <ThemedText style={[styles.guestText, { color: colors.textSecondary }]}>
-              Garde tes scans, ton historique et ton abonnement si tu changes de téléphone.
-            </ThemedText>
-            <Button title="Sauvegarder mon compte" onPress={() => router.push('/save-account')} />
+          <Card style={styles.guest}>
+            <Text style={[styles.guestTitle, { color: colors.text }]}>Garde tes scans</Text>
+            <Text style={[styles.guestText, { color: colors.textSecondary }]}>
+              Sans compte, tout disparaît si tu changes de téléphone. Ça prend 10 secondes.
+            </Text>
+            <Button title="Sauvegarder mon compte" variant="accent" onPress={() => router.push('/save-account')} />
           </Card>
         )}
 
-        {/* Scans Card */}
-        <Card style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View style={[styles.cardIcon, { backgroundColor: colors.tint + '15' }]}>
-              <IconSymbol name="camera.fill" size={20} color={colors.tint} />
-            </View>
-            <ThemedText type="defaultSemiBold">Scans</ThemedText>
-          </View>
-          <View style={styles.cardRow}>
-            <ThemedText style={[styles.cardLabel, { color: colors.textSecondary }]}>Restants</ThemedText>
-            <ThemedText type="defaultSemiBold">
-              {user?.isPremium ? 'Illimité' : `${user?.scansRemaining ?? 0}`}
-            </ThemedText>
-          </View>
+        <Card style={styles.group}>
+          {row('Abonnement', user?.isPremium ? 'Premium' : 'Gratuit', true)}
+          {row('Scans restants', user?.isPremium ? 'Illimités' : String(user?.scansRemaining ?? 0))}
+        </Card>
+        {!user?.isPremium && (
+          <Button
+            title="Voir les offres"
+            variant={isGuest ? 'secondary' : 'accent'}
+            onPress={() => router.push('/paywall')}
+            style={styles.offers}
+          />
+        )}
+
+        <View style={styles.sectionLine}>
+          <SectionTitle>Tes infos</SectionTitle>
+          <Pressable onPress={openEditModal} hitSlop={10} accessibilityRole="button">
+            <Text style={[styles.editLink, { color: colors.tint }]}>Modifier</Text>
+          </Pressable>
+        </View>
+        <Card style={styles.group}>
+          {row('Genre', user?.gender === 'homme' ? 'Homme' : user?.gender === 'femme' ? 'Femme' : 'À compléter', true)}
+          {row('Âge', user?.age != null ? `${user.age} ans` : 'À compléter')}
         </Card>
 
-        {/* Personal Info Card */}
-        <Card style={styles.card}>
-          <View style={styles.cardHeaderWithAction}>
-            <View style={styles.cardHeader}>
-              <View style={[styles.cardIcon, { backgroundColor: colors.success + '15' }]}>
-                <IconSymbol name="person.text.rectangle" size={20} color={colors.success} />
-              </View>
-              <ThemedText type="defaultSemiBold">Infos personnelles</ThemedText>
-            </View>
-            <Pressable onPress={openEditModal} hitSlop={8}>
-              <ThemedText style={[styles.editLink, { color: colors.tint }]}>Modifier</ThemedText>
-            </Pressable>
-          </View>
-          <View style={styles.cardRow}>
-            <ThemedText style={[styles.cardLabel, { color: colors.textSecondary }]}>Genre</ThemedText>
-            <ThemedText type="defaultSemiBold">
-              {user?.gender === 'homme' ? 'Homme' : user?.gender === 'femme' ? 'Femme' : '—'}
-            </ThemedText>
-          </View>
-          <View style={styles.cardRow}>
-            <ThemedText style={[styles.cardLabel, { color: colors.textSecondary }]}>Âge</ThemedText>
-            <ThemedText type="defaultSemiBold">
-              {user?.age != null ? `${user.age} ans` : '—'}
-            </ThemedText>
-          </View>
-        </Card>
-
-        {/* Settings Card */}
-        <Card style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View style={[styles.cardIcon, { backgroundColor: colors.warning + '15' }]}>
-              <IconSymbol name="gearshape.fill" size={20} color={colors.warning} />
-            </View>
-            <ThemedText type="defaultSemiBold">Paramètres</ThemedText>
-          </View>
-          <View style={styles.cardRow}>
-            <ThemedText style={[styles.cardLabel, { color: colors.textSecondary }]}>Mode sombre</ThemedText>
+        <SectionTitle>Réglages</SectionTitle>
+        <Card style={styles.group}>
+          <View style={styles.row}>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>Mode sombre</Text>
             <Switch
               value={isDark}
               onValueChange={toggleDarkMode}
-              trackColor={{ false: colors.border, true: colors.tint }}
-              thumbColor="#fff"
+              trackColor={{ false: colors.rule, true: colors.tint }}
+              thumbColor="#FFFFFF"
+              accessibilityLabel="Mode sombre"
             />
           </View>
         </Card>
 
-        {/* Logout */}
-        <View style={styles.logoutSection}>
-          <Button
-            title="Se déconnecter"
-            variant="outline"
-            onPress={handleLogout}
-          />
+        <View style={styles.accountActions}>
+          <Button title="Se déconnecter" variant="secondary" onPress={handleLogout} />
           <Pressable
-            style={[styles.dangerButton, { borderColor: colors.error, opacity: isDeleting ? 0.6 : 1 }]}
+            style={styles.delete}
             onPress={handleDeleteAccount}
             disabled={isDeleting}
             accessibilityRole="button"
+            hitSlop={8}
           >
             {isDeleting ? (
               <ActivityIndicator color={colors.error} />
             ) : (
-              <Text style={[styles.dangerButtonText, { color: colors.error }]}>Supprimer mon compte</Text>
+              <Text style={[styles.deleteText, { color: colors.error }]}>Supprimer mon compte</Text>
             )}
           </Pressable>
         </View>
@@ -307,7 +259,7 @@ export default function ProfileScreen() {
                   style={[
                     styles.genderOption,
                     {
-                      backgroundColor: editGender === 'homme' ? colors.tint + '15' : colors.backgroundSecondary,
+                      backgroundColor: editGender === 'homme' ? colors.tintSoft : colors.backgroundSecondary,
                       borderColor: editGender === 'homme' ? colors.tint : colors.border,
                     },
                   ]}
@@ -319,7 +271,7 @@ export default function ProfileScreen() {
                   style={[
                     styles.genderOption,
                     {
-                      backgroundColor: editGender === 'femme' ? colors.tint + '15' : colors.backgroundSecondary,
+                      backgroundColor: editGender === 'femme' ? colors.tintSoft : colors.backgroundSecondary,
                       borderColor: editGender === 'femme' ? colors.tint : colors.border,
                     },
                   ]}
@@ -362,9 +314,9 @@ export default function ProfileScreen() {
                   style={styles.modalButton}
                 />
                 <Button
-                  title={isSaving ? 'Enregistrement...' : 'Enregistrer'}
+                  title="Enregistrer"
                   onPress={handleSaveProfile}
-                  disabled={isSaving}
+                  loading={isSaving}
                   style={styles.modalButton}
                 />
               </View>
@@ -377,13 +329,11 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  guestText: {
-    fontSize: 14,
-    lineHeight: 20,
-    marginBottom: 14,
-  },
   container: {
     flex: 1,
+  },
+  padded: {
+    paddingHorizontal: Layout.screenPaddingHorizontal,
   },
   loadingCenter: {
     flex: 1,
@@ -391,111 +341,68 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   scrollContent: {
-    paddingTop: Layout.screenPaddingTop,
     paddingHorizontal: Layout.screenPaddingHorizontal,
     paddingBottom: 40,
   },
-  centered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 32,
+  guest: {
+    marginBottom: 20,
   },
-  iconContainer: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 24,
+  guestTitle: {
+    fontSize: 19,
+    lineHeight: 25,
+    fontWeight: '700',
+    letterSpacing: -0.4,
   },
-  title: {
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  description: {
-    textAlign: 'center',
-    marginBottom: 24,
-  },
-  loginButton: {
-    minWidth: 200,
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: 32,
-  },
-  avatarLarge: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
+  guestText: {
+    marginTop: 4,
     marginBottom: 16,
-  },
-  userName: {
-    marginBottom: 4,
-  },
-  userEmail: {
-    fontSize: 14,
-    marginBottom: 12,
-  },
-  statusBadge: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 20,
-  },
-  statusText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  card: {
-    marginBottom: 16,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 16,
-  },
-  cardHeaderWithAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-  },
-  cardIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 10,
-  },
-  cardLabel: {
     fontSize: 15,
+    lineHeight: 22,
+  },
+  group: {
+    paddingVertical: 0,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
+    minHeight: 54,
+  },
+  rowLabel: {
+    fontSize: 16,
+    lineHeight: 22,
+  },
+  rowValue: {
+    flexShrink: 1,
+    fontSize: 16,
+    lineHeight: 22,
+  },
+  offers: {
+    marginTop: Layout.cardGap,
+  },
+  sectionLine: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
   },
   editLink: {
-    fontSize: 15,
+    marginBottom: 14,
+    fontSize: 16,
+    lineHeight: 22,
     fontWeight: '600',
   },
-  dangerButton: {
-    paddingVertical: 14,
-    borderRadius: 12,
-    borderWidth: 1,
+  accountActions: {
+    marginTop: Layout.sectionGap,
+  },
+  delete: {
     alignItems: 'center',
-    marginTop: 8,
+    paddingVertical: 16,
   },
-  dangerButtonText: {
+  deleteText: {
     fontSize: 15,
+    lineHeight: 21,
     fontWeight: '600',
-  },
-  logoutSection: {
-    marginTop: 8,
   },
   modalOverlay: {
     flex: 1,
@@ -503,9 +410,9 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 24,
+    borderTopLeftRadius: Radius.card,
+    borderTopRightRadius: Radius.card,
+    paddingHorizontal: Layout.screenPaddingHorizontal,
     paddingTop: 12,
     paddingBottom: 40,
   },
@@ -525,8 +432,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
     marginBottom: 10,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   genderRow: {
     flexDirection: 'row',
@@ -537,8 +442,8 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     paddingVertical: 16,
-    borderRadius: 12,
-    borderWidth: 1.5,
+    borderRadius: Radius.control,
+    borderWidth: 2,
   },
   ageScrollContent: {
     gap: 8,

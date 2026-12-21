@@ -226,7 +226,7 @@
     "projectionsDesc": "Your estimated evolution",
     "actionPlan": "Action Plan",
     "actionPlanDesc": "Tailored advice",
-    "metrics8": "8 metrics",
+    "metrics8": "11 measurements",
     "metrics8Desc": "Complete analysis",
     "recommended": "Recommended",
     "unlimited": "Transformation Mode",
@@ -351,16 +351,16 @@
   },
   "programmes": {
     "title": "Programs",
-    "subtitle": "Pick a program and check off your tasks every day.",
+    "subtitle": "Four weeks per area, a few minutes a day.",
     "duration": "4 weeks",
-    "tasksCompleted": "tasks completed",
+    "tasksCompleted": "tasks done",
     "startProgram": "Start this program",
     "unlockAll": "Unlock all programs",
-    "unlockAllDesc": "Access all 10 programs with Transformation Mode",
+    "unlockAllDesc": "Access all 10 programs",
     "resetTitle": "Reset program?",
     "resetDesc": "Your progress will be lost and the program will restart from scratch.",
     "reset": "Reset",
     "cancel": "Cancel",
-    "programCompleted": "Program completed — scan again to see your progress!"
+    "programCompleted": "Program completed. Scan again to measure the difference."
   }
 }

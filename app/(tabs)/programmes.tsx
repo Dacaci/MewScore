@@ -1,167 +1,147 @@
-import { useState, useCallback } from 'react';
-import { StyleSheet, View, Pressable, ScrollView, ActivityIndicator, Image } from 'react-native';
-import { Text } from '@/components/ui/text';
-import { useRouter } from 'expo-router';
-import { useFocusEffect } from '@react-navigation/native';
+import { useCallback, useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { ThemedView } from '@/components/themed-view';
-import { ThemedText } from '@/components/themed-text';
+import { Button } from '@/components/ui/button';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { Ruler } from '@/components/ui/ruler';
+import { ScreenHeader, SectionTitle } from '@/components/ui/screen-header';
+import { Text } from '@/components/ui/text';
+import { Layout, Radius } from '@/constants/layout';
+import { countChecked, countTasks, PROGRAMME_LABELS, programmesFor, type Programme } from '@/constants/programmes';
 import { Colors } from '@/constants/theme';
-import { Layout } from '@/constants/layout';
-import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useAuth } from '@/contexts/auth-context';
-import { PROGRAMMES, PROGRAMMES_FEMALE, PROGRAMME_LABELS } from '@/constants/programmes';
+import { useColorScheme } from '@/hooks/use-color-scheme';
+import { recommendedProgramme } from '@/services/daily-routine';
 import { getProgrammeProgress } from '@/services/programme-service';
+import { getLastScan } from '@/services/scan-service';
+import type { DetailedScores } from '@/types/firebase';
 
-interface ProgressMap {
-  [programmeId: string]: { total: number; checked: number } | null;
-}
+/** Part faite de chaque programme commence, entre 0 et 1. */
+type Progress = Record<string, number>;
 
 export default function ProgrammesScreen() {
   const { t, i18n } = useTranslation();
   const router = useRouter();
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme ?? 'light'];
+  const { width } = useWindowDimensions();
+  // Photo en portrait 4:5, calee en haut : le visage reste visible.
+  const coverWidth = width - 2 * Layout.screenPaddingHorizontal;
+  const colors = Colors[useColorScheme() ?? 'light'];
   const { user, userId } = useAuth();
   const isPremium = user?.isPremium ?? false;
-  const lang = i18n.language?.startsWith('fr') ? 'fr' : 'en';
-  const programmes = user?.gender === 'femme' ? PROGRAMMES_FEMALE : PROGRAMMES;
+  const gender = user?.gender;
+  const french = !i18n.language || i18n.language.startsWith('fr');
 
-  const [progressMap, setProgressMap] = useState<ProgressMap>({});
-  const [loading, setLoading] = useState(true);
-
-  const loadProgress = useCallback(async () => {
-    if (!userId) { setLoading(false); return; }
-    const results: ProgressMap = {};
-    await Promise.all(
-      PROGRAMMES.map(async (p) => {
-        const progress = await getProgrammeProgress(userId, p.id);
-        if (progress) {
-          const total = p.weeks.reduce((acc, w) => acc + w.tasks.length, 0);
-          results[p.id] = { total, checked: progress.checkedTasks.length };
-        } else {
-          results[p.id] = null;
-        }
-      })
-    );
-    setProgressMap(results);
-    setLoading(false);
-  }, [userId]);
+  const [progress, setProgress] = useState<Progress>({});
+  const [scores, setScores] = useState<DetailedScores | undefined>();
 
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
-      loadProgress();
-    }, [loadProgress])
+      if (!userId) return;
+      let active = true;
+      const programmes = programmesFor(gender);
+      Promise.all(programmes.map((p) => getProgrammeProgress(userId, p.id))).then((all) => {
+        if (!active) return;
+        const next: Progress = {};
+        all.forEach((saved, i) => {
+          if (saved) next[programmes[i].id] = countChecked(programmes[i], saved.checkedTasks) / countTasks(programmes[i]);
+        });
+        setProgress(next);
+      });
+      getLastScan(userId).then((scan) => active && setScores(scan?.detailedScores));
+      return () => {
+        active = false;
+      };
+    }, [userId, gender]),
   );
 
-  const handlePress = (programmeId: string) => {
-    if (!isPremium) {
-      router.push('/paywall');
-      return;
-    }
-    router.push({ pathname: '/programme/[id]' as any, params: { id: programmeId } });
+  const programmes = programmesFor(gender);
+  // En tete : celui qui est en cours, sinon celui de la zone la plus basse du dernier scan.
+  const current = programmes
+    .filter((p) => progress[p.id] !== undefined && progress[p.id] < 1)
+    .sort((a, b) => progress[b.id] - progress[a.id])[0];
+  const featured = current ?? recommendedProgramme(scores, gender);
+  const others = programmes.filter((p) => p.id !== featured.id);
+
+  const name = (p: Programme) => (french ? PROGRAMME_LABELS[p.id].fr : PROGRAMME_LABELS[p.id].en);
+  const description = (p: Programme) => (french ? PROGRAMME_LABELS[p.id].descFr : PROGRAMME_LABELS[p.id].descEn);
+  const open = (p: Programme) => {
+    if (!isPremium) router.push('/paywall');
+    else router.push({ pathname: '/programme/[id]', params: { id: p.id } });
   };
 
   return (
     <ThemedView style={styles.container}>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
-        <ThemedText style={styles.title}>{t('programmes.title')}</ThemedText>
-        <ThemedText style={[styles.subtitle, { color: colors.textSecondary }]}>
-          {t('programmes.subtitle')}
-        </ThemedText>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+        <ScreenHeader title={t('programmes.title')} subtitle={t('programmes.subtitle')} />
 
-        {loading ? (
-          <ActivityIndicator size="large" color={colors.tint} style={{ marginTop: 40 }} />
-        ) : (
-          <View style={styles.grid}>
-            {programmes.map((programme) => {
-              const label = PROGRAMME_LABELS[programme.id];
-              const name = lang === 'fr' ? label.fr : label.en;
-              const desc = lang === 'fr' ? label.descFr : label.descEn;
-              const progress = progressMap[programme.id];
-              const isStarted = progress !== null;
-              const locked = !isPremium;
-
-              const progressPct = isStarted && progress
-                ? Math.round((progress.checked / progress.total) * 100)
-                : 0;
-
-              return (
-                <Pressable
-                  key={programme.id}
-                  onPress={() => handlePress(programme.id)}
-                  style={({ pressed }) => [
-                    styles.card,
-                    {
-                      backgroundColor: colors.backgroundSecondary,
-                      borderColor: isStarted ? programme.color : colors.border,
-                      opacity: pressed ? 0.85 : 1,
-                    },
-                  ]}
-                >
-                  {/* Cover image */}
-                  <View style={styles.cardImageContainer}>
-                    <Image source={programme.image} style={styles.cardImage} resizeMode="cover" />
-                    {locked && (
-                      <View style={styles.lockOverlay}>
-                        <IconSymbol name="lock.fill" size={16} color="#fff" />
-                      </View>
-                    )}
-                  </View>
-
-                  {/* Content */}
-                  <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={1}>
-                    {name}
-                  </Text>
-                  <Text style={[styles.cardDesc, { color: colors.textSecondary }]} numberOfLines={2}>
-                    {desc}
-                  </Text>
-
-                  {/* Progress bar */}
-                  {isStarted && !locked ? (
-                    <View style={styles.progressContainer}>
-                      <View style={[styles.progressBg, { backgroundColor: colors.border }]}>
-                        <View
-                          style={[
-                            styles.progressFill,
-                            { backgroundColor: programme.color, width: `${progressPct}%` },
-                          ]}
-                        />
-                      </View>
-                      <Text style={[styles.progressText, { color: programme.color }]}>
-                        {progressPct}%
-                      </Text>
-                    </View>
-                  ) : (
-                    <Text style={[styles.duration, { color: colors.textSecondary }]}>
-                      {t('programmes.duration')}
-                    </Text>
-                  )}
-                </Pressable>
-              );
-            })}
+        <Pressable
+          onPress={() => open(featured)}
+          accessibilityRole="button"
+          accessibilityLabel={name(featured)}
+          style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+        >
+          <View style={styles.cover}>
+            <Image source={featured.image} style={[styles.coverImage, { width: coverWidth, height: coverWidth * 1.25 }]} resizeMode="cover" />
           </View>
-        )}
+          <Text style={[styles.reason, { color: colors.tint }]}>
+            {current ? 'En cours' : scores ? 'Ta priorité d’après ton dernier scan' : 'Pour commencer'}
+          </Text>
+          <View style={styles.featuredLine}>
+            <Text style={[styles.featuredTitle, { color: colors.text }]}>{name(featured)}</Text>
+            {!isPremium && <IconSymbol name="lock.fill" size={20} color={colors.tint} />}
+          </View>
+          <Text style={[styles.featuredText, { color: colors.textSecondary }]}>
+            {description(featured)}. {`${featured.minutes}\u00A0min par jour`}, premier effet : {featured.firstResult}.
+          </Text>
+          {progress[featured.id] !== undefined && (
+            <Ruler value={progress[featured.id]} max={1} style={styles.ruler} />
+          )}
+        </Pressable>
 
         {!isPremium && (
-          <Pressable
+          <Button
+            title={t('programmes.unlockAll')}
+            variant="accent"
             onPress={() => router.push('/paywall')}
-            style={[styles.premiumBanner, { backgroundColor: colors.tint }]}
-          >
-            <IconSymbol name="star.fill" size={18} color="#fff" />
-            <View style={styles.bannerText}>
-              <Text style={styles.bannerTitle}>{t('programmes.unlockAll')}</Text>
-              <Text style={styles.bannerDesc}>{t('programmes.unlockAllDesc')}</Text>
-            </View>
-            <IconSymbol name="chevron.right" size={16} color="rgba(255,255,255,0.7)" />
-          </Pressable>
+            style={styles.unlock}
+          />
         )}
+
+        <SectionTitle>Tous les programmes</SectionTitle>
+        {others.map((p, i) => (
+          <Pressable
+            key={p.id}
+            onPress={() => open(p)}
+            accessibilityRole="button"
+            accessibilityLabel={name(p)}
+            style={({ pressed }) => [
+              styles.row,
+              i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <Image source={p.image} style={styles.thumb} resizeMode="cover" />
+            <View style={styles.rowBody}>
+              <Text style={[styles.rowTitle, { color: colors.text }]}>{name(p)}</Text>
+              <Text style={[styles.rowText, { color: colors.textSecondary }]} numberOfLines={2}>
+                {description(p)}
+              </Text>
+              {progress[p.id] !== undefined ? (
+                <Ruler value={progress[p.id]} max={1} height={12} style={styles.rowRuler} />
+              ) : (
+                <Text style={[styles.rowMeta, { color: colors.textSecondary }]}>{p.minutes} min par jour</Text>
+              )}
+            </View>
+            <IconSymbol
+              name={isPremium ? 'chevron.right' : 'lock.fill'}
+              size={isPremium ? 22 : 17}
+              color={isPremium ? colors.textSecondary : colors.tint}
+            />
+          </Pressable>
+        ))}
       </ScrollView>
     </ThemedView>
   );
@@ -171,124 +151,80 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  scrollContent: {
-    paddingTop: Layout.screenPaddingTop,
+  content: {
     paddingHorizontal: Layout.screenPaddingHorizontal,
     paddingBottom: 40,
   },
-  title: {
-    fontSize: 28,
-    fontWeight: '800',
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: 15,
-    marginBottom: 24,
-    lineHeight: 22,
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginBottom: 24,
-  },
-  card: {
-    width: '47.5%',
-    borderRadius: 16,
-    borderWidth: 1.5,
-    padding: 14,
-    gap: 6,
-  },
-  lockBadge: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 1,
-  },
-  iconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  icon: {
-    fontSize: 22,
-  },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  cardDesc: {
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  progressContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 4,
-  },
-  progressBg: {
-    flex: 1,
-    height: 4,
-    borderRadius: 2,
-  },
-  progressFill: {
-    height: 4,
-    borderRadius: 2,
-  },
-  progressText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  duration: {
-    fontSize: 11,
-    marginTop: 4,
-    fontWeight: '500',
-  },
-  cardImageContainer: {
-    width: '100%',
-    height: 90,
-    borderRadius: 10,
+  cover: {
+    height: 280,
+    borderRadius: Radius.card,
     overflow: 'hidden',
-    marginBottom: 8,
   },
-  cardImage: {
-    width: '100%',
-    height: '100%',
+  /* Photo en portrait : on garde le haut, ou se trouve le visage. */
+  coverImage: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
   },
-  lockOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.35)',
-    alignItems: 'center',
-    justifyContent: 'center',
+  reason: {
+    marginTop: 16,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '600',
   },
-  premiumBanner: {
+  featuredLine: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 16,
-    borderRadius: 16,
-    marginTop: 8,
+    justifyContent: 'space-between',
   },
-  bannerText: {
+  featuredTitle: {
+    fontSize: 26,
+    lineHeight: 32,
+    fontWeight: '700',
+    letterSpacing: -0.7,
+  },
+  featuredText: {
+    marginTop: 4,
+    fontSize: 16,
+    lineHeight: 23,
+  },
+  ruler: {
+    marginTop: 14,
+  },
+  unlock: {
+    marginTop: 20,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 14,
+  },
+  thumb: {
+    width: 72,
+    height: 90,
+    borderRadius: Radius.image,
+  },
+  rowBody: {
     flex: 1,
   },
-  bannerTitle: {
-    color: '#fff',
-    fontSize: 15,
-    fontWeight: '700',
+  rowTitle: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: '600',
+    letterSpacing: -0.3,
   },
-  bannerDesc: {
-    color: 'rgba(255,255,255,0.8)',
-    fontSize: 12,
-    marginTop: 2,
+  rowText: {
+    marginTop: 1,
+    fontSize: 15,
+    lineHeight: 21,
+  },
+  rowMeta: {
+    marginTop: 4,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  rowRuler: {
+    marginTop: 8,
   },
 });

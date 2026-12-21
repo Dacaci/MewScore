@@ -69,19 +69,19 @@ export const TIER_INFO: Record<PSLTier, TierInfo> = {
   chadlite: {
     tier: 'chadlite',
     label: 'Attractif',
-    description: 'Très attractif · Top 15 %',
+    description: 'Nettement au-dessus de la moyenne',
     color: '#34C759',
   },
   chad: {
     tier: 'chad',
     label: 'Très attractif',
-    description: 'Excellente apparence · Top 5 %',
+    description: 'Parmi les meilleures notes',
     color: '#34C759',
   },
   gigachad: {
     tier: 'gigachad',
     label: 'Exceptionnel',
-    description: 'Niveau mannequin · Top 1 %',
+    description: 'Niveau mannequin',
     color: '#34C759',
   },
 };
@@ -157,7 +157,7 @@ export interface DetailedScores {
   cheekbones: number;  // 0-100: Cheekbones
   eyebrows: number;    // 0-100: Eyebrow shape
   glow: number;        // 0-100: Overall glow/radiance
-  hair: number;        // 0-100: Hair (default 75)
+  hair?: number;       // 0-100: Hair (only when the photo could be read)
   harmony: number;     // 0-100: Overall facial harmony
 }
 
@@ -289,15 +289,23 @@ export interface FacePPLandmark {
 export interface LandmarkMetrics {
   fwhr: { value: number; score: number };         // Face Width-to-Height Ratio
   symmetry: { value: number; score: number };      // Deviation % (0 = perfect)
-  faceThirds: { upper: number; middle: number; lower: number; score: number }; // % of each third
+  /** Part du milieu et du bas du visage (%). `upper` n'existe que dans les anciens scans. */
+  faceThirds: { upper?: number; middle: number; lower: number; score: number };
   jawAngle: { value: number; score: number };      // Degrees at gonion
   canthalTilt: { value: number; score: number };   // Degrees of eye tilt
   ipdRatio: { value: number; score: number };      // IPD / face width % (eye spacing ratio)
   noseRatio: { value: number; score: number };     // Nose width / face width %
   mouthRatio: { value: number; score: number };    // Mouth width / face width %
   lipRatio: { value: number; score: number };      // Upper lip to lower lip ratio (lower/upper)
-  midfaceRatio?: { value: number; score: number }; // Midface height / face height
+  midfaceRatio?: { value: number; score: number }; // Pupil distance / eyes-to-lip height
   philtrumToChinRatio?: { value: number; score: number }; // Philtrum length / chin length
+}
+
+/** Orientation de la tete, en degres (0 = de face). */
+export interface FacePPHeadPose {
+  pitch_angle: number;
+  roll_angle: number;
+  yaw_angle: number;
 }
 
 // Face++ API Response Types
@@ -323,6 +331,7 @@ export interface FacePPAttributes {
     value: number;
     threshold: number;
   };
+  headpose?: FacePPHeadPose;
 }
 
 export interface FacePPFace {

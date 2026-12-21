@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { PROGRAMMES, PROGRAMMES_FEMALE, type Programme } from '@/constants/programmes';
+import { programmesFor, type Programme } from '@/constants/programmes';
 import type { DetailedScores } from '@/types/firebase';
 
 /** Duree du programme. */
@@ -40,8 +40,8 @@ const ZONE_PROGRAMME: Record<keyof DetailedScores, { id: string; label: string }
 };
 
 const BASICS: (RoutineTask & { overlap: RegExp })[] = [
-  { id: 'base_eau', label: 'Boire 2 L d’eau', overlap: /eau|boire|hydrat/i },
-  { id: 'base_sommeil', label: 'Dormir 7 à 8 h', overlap: /dorm|sommeil/i },
+  { id: 'base_eau', label: 'Boire de l’eau à chaque repas', overlap: /boire/i },
+  { id: 'base_sommeil', label: 'Dormir 7 à 9 h', overlap: /dorm|sommeil|coucher|nuit|au lit/i },
   { id: 'base_soleil', label: 'Mettre de la crème solaire', overlap: /solaire|spf/i },
 ];
 
@@ -64,6 +64,17 @@ function weakestZone(scores?: DetailedScores): keyof DetailedScores {
   const valid = entries.filter(([k, v]) => typeof v === 'number' && k in ZONE_PROGRAMME);
   if (valid.length === 0) return 'skin';
   return valid.sort((a, b) => a[1] - b[1])[0][0];
+}
+
+/** Programme qui travaille la zone la plus basse du dernier scan. */
+export function recommendedProgramme(
+  scores: DetailedScores | undefined,
+  gender: string | null | undefined,
+): Programme {
+  const list = programmesFor(gender);
+  const { id } = ZONE_PROGRAMME[weakestZone(scores)];
+  // Le programme Sourcils n'existe que pour les femmes : chez l'homme, c'est Regard qui les traite.
+  return list.find((p) => p.id === id) ?? list.find((p) => p.id === 'yeux') ?? list[0];
 }
 
 /** Routine du jour : 2 exercices du programme de la zone la plus basse + 1 habitude de base. */
@@ -93,10 +104,8 @@ export async function loadProgram(
   }
   const day = Math.min(PROGRAM_DAYS, Math.max(1, daysBetween(start, today) + 1));
 
-  const zone = weakestZone(scores);
-  const target = ZONE_PROGRAMME[zone];
-  const list = gender === 'femme' ? PROGRAMMES_FEMALE : PROGRAMMES;
-  const programme = list.find((p) => p.id === target.id) ?? list.find((p) => p.id === 'peau') ?? list[0];
+  const target = ZONE_PROGRAMME[weakestZone(scores)];
+  const programme = recommendedProgramme(scores, gender);
 
   const doneRaw = await AsyncStorage.getItem(DONE_KEY(today));
   const doneIds: string[] = doneRaw ? JSON.parse(doneRaw) : [];

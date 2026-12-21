@@ -18,7 +18,7 @@ import { GoogleSignInButton } from '@/components/ui/google-sign-in-button';
 import { Halo } from '@/components/ui/halo';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Text } from '@/components/ui/text';
-import { Colors, InterFamily } from '@/constants/theme';
+import { Colors, FontFamily } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useGoogleAuth } from '@/hooks/use-google-auth';
@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingHorizontal: 16,
     fontSize: 16,
-    fontFamily: InterFamily['400'],
+    fontFamily: FontFamily['400'],
     marginBottom: 10,
   },
   loading: {

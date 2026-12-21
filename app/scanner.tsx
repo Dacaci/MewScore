@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { StyleSheet, View, Pressable, Linking, Platform } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, View, Pressable, Linking, Platform } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { CameraView, CameraType, useCameraPermissions } from 'expo-camera';
 import { useRouter } from 'expo-router';
@@ -14,7 +14,7 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useAuth } from '@/contexts/auth-context';
-import { setPhotoBase64 } from '@/services/photo-store';
+import { preparePhoto } from '@/services/photo-store';
 
 export default function ScannerScreen() {
   const router = useRouter();
@@ -27,6 +27,8 @@ export default function ScannerScreen() {
   const [facing, setFacing] = useState<CameraType>('front');
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
+  // Evite les doubles appuis pendant la prise et la preparation de la photo.
+  const [isBusy, setIsBusy] = useState(false);
 
   if (!permission) {
     return (
@@ -68,34 +70,44 @@ export default function ScannerScreen() {
     );
   }
 
+  /** Prepare la photo puis ouvre l'analyse. */
+  const openResult = async (photo: { uri: string; width?: number }) => {
+    const prepared = await preparePhoto(photo);
+    if (!prepared) throw new Error('Photo illisible');
+    router.push({ pathname: '/result', params: { photoUri: prepared.uri } });
+  };
+
+  const showPhotoError = (error: unknown) => {
+    console.error('Error preparing picture:', error);
+    Alert.alert('Photo non utilisable', 'Reprends la photo ou choisis-en une autre.');
+  };
+
   const takePicture = async () => {
+    if (isBusy) return;
     if (!canScan) {
       router.replace('/paywall');
       return;
     }
     if (cameraRef.current) {
+      setIsBusy(true);
       try {
         if (Platform.OS !== 'web') {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         }
         const photo = await cameraRef.current.takePictureAsync({
-          quality: 0.8,
-          base64: true,
+          quality: 0.9,
         });
-        if (photo?.uri) {
-          setPhotoBase64(photo.base64 ?? null);
-          router.push({
-            pathname: '/result',
-            params: { photoUri: photo.uri },
-          });
-        }
+        if (photo?.uri) await openResult(photo);
       } catch (error) {
-        console.error('Error taking picture:', error);
+        showPhotoError(error);
+      } finally {
+        setIsBusy(false);
       }
     }
   };
 
   const pickImage = async () => {
+    if (isBusy) return;
     if (!canScan) {
       router.replace('/paywall');
       return;
@@ -104,16 +116,18 @@ export default function ScannerScreen() {
       mediaTypes: ['images'],
       allowsEditing: true,
       aspect: [1, 1],
-      quality: 0.8,
-      base64: true,
+      quality: 0.9,
     });
 
     if (!result.canceled && result.assets[0]) {
-      setPhotoBase64(result.assets[0].base64 ?? null);
-      router.push({
-        pathname: '/result',
-        params: { photoUri: result.assets[0].uri },
-      });
+      setIsBusy(true);
+      try {
+        await openResult(result.assets[0]);
+      } catch (error) {
+        showPhotoError(error);
+      } finally {
+        setIsBusy(false);
+      }
     }
   };
 
@@ -163,10 +177,11 @@ export default function ScannerScreen() {
 
           <Pressable
             onPress={takePicture}
+            disabled={isBusy}
             style={styles.captureButton}
             accessibilityLabel="Prendre la photo"
           >
-            <View style={styles.captureInner} />
+            {isBusy ? <ActivityIndicator size="large" color="#FFFFFF" /> : <View style={styles.captureInner} />}
           </Pressable>
 
           <Pressable

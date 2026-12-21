@@ -5,12 +5,13 @@ import { BlurView } from 'expo-blur';
 import { Card } from '@/components/ui/card';
 import { HiddenText } from '@/components/ui/hidden-text';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { Ruler } from '@/components/ui/ruler';
 import { Text } from '@/components/ui/text';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { DetailedScores } from '@/types/firebase';
 import { formatScore } from '@/utils/format';
-import { SCORE_GREEN, scoreColor, softColor } from '@/utils/score-color';
+import { SCORE_GREEN, scoreColor } from '@/utils/score-color';
 
 interface ScoreGridProps {
   scores: DetailedScores;
@@ -49,7 +50,7 @@ export function ScoreGrid({ scores, locked = false, onUnlockPress }: ScoreGridPr
 
   const rows = ZONES.filter((z) => typeof scores[z.key] === 'number')
     .map((z) => {
-      const value = Math.max(0, Math.min(100, scores[z.key]));
+      const value = Math.max(0, Math.min(100, scores[z.key] ?? 0));
       return { ...z, value, potential: zonePotential(value, z.improvable) };
     })
     .sort((a, b) => a.value - b.value);
@@ -64,9 +65,7 @@ export function ScoreGrid({ scores, locked = false, onUnlockPress }: ScoreGridPr
         <HiddenText text={index % 2 ? 'Pommettes' : 'Harmonie du visage'} />
         <HiddenText text="0,0" />
       </View>
-      <View style={[styles.track, { backgroundColor: colors.backgroundSecondary }]}>
-        <View style={[styles.fill, { width: `${45 + ((index * 17) % 35)}%`, backgroundColor: colors.border }]} />
-      </View>
+      <Ruler value={45 + ((index * 17) % 35)} color={colors.textSecondary} />
     </View>
   );
 
@@ -89,10 +88,7 @@ export function ScoreGrid({ scores, locked = false, onUnlockPress }: ScoreGridPr
             )}
           </View>
         </View>
-        <View style={[styles.track, { backgroundColor: colors.backgroundSecondary }]}>
-          <View style={[styles.potentialFill, { width: `${row.potential}%`, backgroundColor: softColor(SCORE_GREEN, 0.28) }]} />
-          <View style={[styles.fill, { width: `${row.value}%`, backgroundColor: color }]} />
-        </View>
+        <Ruler value={row.value} potential={row.potential} color={color} />
       </View>
     );
   };
@@ -149,9 +145,7 @@ export function ScoreGrid({ scores, locked = false, onUnlockPress }: ScoreGridPr
 const styles = StyleSheet.create({
   container: {
     marginBottom: 12,
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 8,
+    paddingBottom: 6,
   },
   header: {
     flexDirection: 'row',
@@ -160,9 +154,10 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   title: {
-    fontSize: 17,
-    fontWeight: '600',
-    letterSpacing: -0.3,
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: '700',
+    letterSpacing: -0.4,
   },
   legend: {
     flexDirection: 'row',
@@ -178,7 +173,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   row: {
-    paddingVertical: 12,
+    paddingVertical: 14,
   },
   rowHeader: {
     flexDirection: 'row',
@@ -187,7 +182,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   label: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '500',
   },
   values: {
@@ -204,25 +199,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: SCORE_GREEN,
   },
-  track: {
-    height: 8,
-    borderRadius: 4,
-    overflow: 'hidden',
-  },
-  potentialFill: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    borderRadius: 4,
-  },
-  fill: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    borderRadius: 4,
-  },
   lockedArea: {
     borderRadius: 12,
     overflow: 'hidden',
@@ -238,11 +214,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 999,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
   },
   unlockText: {
     fontSize: 14,

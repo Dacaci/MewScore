@@ -1,15 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
 import { Button } from '@/components/ui/button';
-import { Halo } from '@/components/ui/halo';
 import { IconSymbol, type IconSymbolName } from '@/components/ui/icon-symbol';
 import { Text } from '@/components/ui/text';
 import { Colors } from '@/constants/theme';
-import { CONCERNS, CONCERN_LABELS, GOAL_LABELS } from '@/constants/onboarding';
+import { CONCERNS, GOAL_LABELS } from '@/constants/onboarding';
 import { useAuth } from '@/contexts/auth-context';
 import { useOnboarding, type Concern, type Gender, type Goal } from '@/contexts/onboarding-context';
 import { authErrorMessage } from '@/services/auth-service';
@@ -50,8 +49,7 @@ const STEP_AGE = 1;
 const STEP_GOAL = 2;
 const STEP_FACTS = 3;
 const STEP_CONCERNS = 4;
-/** 5 etapes + le chargement : la barre de progression compte 6 ecrans. */
-const TOTAL_SCREENS = 6;
+const TOTAL_SCREENS = 5;
 
 const TITLES: Record<number, { title: string; subtitle: string }> = {
   [STEP_GENDER]: { title: 'Tu es…', subtitle: 'Pour comparer ton visage aux bons repères.' },
@@ -69,13 +67,10 @@ function tick() {
   if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
 }
 
-/** Duree d'affichage de chaque ligne du chargement personnalise. */
-const PREPARE_LINE_MS = 900;
-
 /**
  * Onboarding sans inscription :
- * genre → age → objectif → affirmations → zones qui genent → chargement personnalise → scan.
- * Le compte invite est cree en silence pendant le chargement.
+ * genre → age → objectif → affirmations → zones qui genent → scan.
+ * Le compte invite est cree en silence au dernier bouton, puis l'appareil photo s'ouvre aussitot.
  */
 export default function OnboardingQuestions() {
   const router = useRouter();
@@ -83,10 +78,23 @@ export default function OnboardingQuestions() {
   const { data, setGender, setAge, setGoal, setConcerns } = useOnboarding();
   const { startAsGuest } = useAuth();
   const [step, setStep] = useState(STEP_GENDER);
-  const [isPreparing, setIsPreparing] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
+
+  /** Cree le compte invite puis ouvre l'appareil photo, sans ecran d'attente. */
+  const start = async () => {
+    if (isStarting) return;
+    setIsStarting(true);
+    try {
+      await startAsGuest({ gender: data.gender, age: data.age, goal: data.goal, concerns: data.concerns });
+      router.replace('/scanner');
+    } catch (error) {
+      setIsStarting(false);
+      Alert.alert('Impossible de démarrer', authErrorMessage(error));
+    }
+  };
 
   const goBack = () => {
-    if (isPreparing) return;
+    if (isStarting) return;
     if (step > 0) setStep(step - 1);
     else router.back();
   };
@@ -106,7 +114,7 @@ export default function OnboardingQuestions() {
 
   const options: Option<string | number>[] = step === STEP_GENDER ? GENDERS : step === STEP_AGE ? AGES : GOALS;
   const selectedValue = step === STEP_GENDER ? data.gender : step === STEP_AGE ? data.age : data.goal;
-  const progress = isPreparing ? 1 : (step + 1) / TOTAL_SCREENS;
+  const progress = (step + 1) / TOTAL_SCREENS;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -115,8 +123,8 @@ export default function OnboardingQuestions() {
       <View style={styles.header}>
         <Pressable
           onPress={goBack}
-          disabled={isPreparing}
-          style={[styles.backButton, { backgroundColor: colors.card, opacity: isPreparing ? 0 : 1 }]}
+          disabled={isStarting}
+          style={[styles.backButton, { backgroundColor: colors.card}]}
           accessibilityLabel="Retour"
           hitSlop={8}
         >
@@ -127,24 +135,7 @@ export default function OnboardingQuestions() {
         </View>
       </View>
 
-      {isPreparing ? (
-        <Preparing
-          lines={[
-            `Profil : ${data.gender === 'femme' ? 'Femme' : 'Homme'} · ${AGES.find((a) => a.value === data.age)?.label ?? ''}`,
-            `Objectif : ${GOAL_LABELS[data.goal ?? 'connaitre']}`,
-            `Zones prioritaires : ${data.concerns.map((c) => CONCERN_LABELS[c]).join(', ')}`,
-            'Configuration de l’analyse',
-            'Chargement des algorithmes',
-            'Calibrage sur 9 zones du visage',
-          ]}
-          start={() => startAsGuest({ gender: data.gender, age: data.age, goal: data.goal, concerns: data.concerns })}
-          onReady={() => router.replace('/scanner')}
-          onError={(error) => {
-            setIsPreparing(false);
-            Alert.alert('Impossible de démarrer', authErrorMessage(error));
-          }}
-        />
-      ) : step === STEP_FACTS ? (
+      {step === STEP_FACTS ? (
         <View style={styles.content}>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
             <Text style={[styles.title, { color: colors.text }]}>{TITLES[STEP_FACTS].title}</Text>
@@ -211,8 +202,8 @@ export default function OnboardingQuestions() {
             title="Lancer mon analyse"
             variant="accent"
             disabled={data.concerns.length === 0}
-            style={data.concerns.length === 0 ? styles.buttonDisabled : undefined}
-            onPress={() => setIsPreparing(true)}
+            loading={isStarting}
+            onPress={start}
           />
         </View>
       ) : (
@@ -267,107 +258,6 @@ export default function OnboardingQuestions() {
           />
         </View>
       )}
-    </View>
-  );
-}
-
-/**
- * Chargement personnalise : chaque reponse est rappelee puis cochee, le Halo se remplit.
- * Le compte invite est cree pendant ce temps ; on passe au scan quand les deux sont finis.
- */
-function Preparing({
-  lines,
-  start,
-  onReady,
-  onError,
-}: {
-  lines: string[];
-  start: () => Promise<void>;
-  onReady: () => void;
-  onError: (error: unknown) => void;
-}) {
-  const colors = Colors.light;
-  const [done, setDone] = useState(0);
-  const [percent, setPercent] = useState(0);
-  // Les callbacks changent a chaque rendu du parent : on garde la derniere version sans relancer l'effet.
-  const callbacks = useRef({ start, onReady, onError });
-  callbacks.current = { start, onReady, onError };
-  const lineCount = lines.length;
-
-  useEffect(() => {
-    let cancelled = false;
-    // Le pourcentage monte en continu de 0 a 100 sur toute la duree du chargement.
-    const startedAt = Date.now();
-    const totalMs = PREPARE_LINE_MS * lineCount;
-    const counter = setInterval(() => {
-      const value = Math.min(100, Math.round(((Date.now() - startedAt) / totalMs) * 100));
-      setPercent(value);
-      if (value >= 100) clearInterval(counter);
-    }, 50);
-    const timers = Array.from({ length: lineCount }, (_, i) =>
-      setTimeout(() => setDone(i + 1), PREPARE_LINE_MS * (i + 1)),
-    );
-    const minDelay = new Promise((resolve) => setTimeout(resolve, PREPARE_LINE_MS * lineCount + 600));
-    Promise.all([callbacks.current.start(), minDelay])
-      .then(() => {
-        if (!cancelled) callbacks.current.onReady();
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        timers.forEach(clearTimeout);
-        clearInterval(counter);
-        callbacks.current.onError(error);
-      });
-    return () => {
-      cancelled = true;
-      timers.forEach(clearTimeout);
-      clearInterval(counter);
-    };
-  }, [lineCount]);
-
-  const isDone = done >= lineCount;
-
-  return (
-    <View style={styles.preparing}>
-      <Halo value={percent} max={100} size={140} animated={false}>
-        {isDone ? (
-          <IconSymbol name="checkmark" size={44} color={colors.tint} />
-        ) : (
-          <Text style={[styles.preparingPercent, { color: colors.text }]}>
-            {percent} %
-          </Text>
-        )}
-      </Halo>
-      <Text style={[styles.preparingTitle, { color: colors.text }]}>
-        {isDone ? 'Ton analyse est prête.' : 'Préparation en cours…'}
-      </Text>
-      <View style={[styles.preparingList, { backgroundColor: colors.card }]}>
-        {lines.map((line, i) => {
-          const checked = i < done;
-          return (
-            <View key={line} style={styles.preparingRow}>
-              <View
-                style={[
-                  styles.checkbox,
-                  styles.preparingCheck,
-                  checked ? { backgroundColor: colors.tint, borderColor: colors.tint } : { borderColor: colors.border },
-                ]}
-              >
-                {checked && <IconSymbol name="checkmark" size={12} color="#FFFFFF" />}
-              </View>
-              <Text
-                style={[styles.preparingLine, { color: checked ? colors.text : colors.textSecondary }]}
-                numberOfLines={2}
-              >
-                {line}
-              </Text>
-            </View>
-          );
-        })}
-      </View>
-      <Text style={[styles.preparingHint, { color: colors.textSecondary }]}>
-        Mets-toi face à la lumière, visage dégagé.
-      </Text>
     </View>
   );
 }
@@ -453,9 +343,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  buttonDisabled: {
-    opacity: 0.4,
-  },
   fact: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -481,50 +368,6 @@ const styles = StyleSheet.create({
     marginTop: 20,
     fontSize: 15,
     lineHeight: 21,
-    textAlign: 'center',
-  },
-  preparing: {
-    flex: 1,
-    alignItems: 'center',
-    paddingTop: 12,
-  },
-  preparingPercent: {
-    fontSize: 28,
-    fontWeight: '700',
-    letterSpacing: -0.8,
-  },
-  preparingTitle: {
-    marginTop: 24,
-    fontSize: 24,
-    fontWeight: '700',
-    letterSpacing: -0.6,
-  },
-  preparingList: {
-    alignSelf: 'stretch',
-    marginTop: 24,
-    borderRadius: 18,
-    paddingHorizontal: 18,
-    paddingVertical: 8,
-  },
-  preparingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 10,
-  },
-  preparingCheck: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-  },
-  preparingLine: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: '500',
-  },
-  preparingHint: {
-    marginTop: 20,
-    fontSize: 14,
     textAlign: 'center',
   },
 });
